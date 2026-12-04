@@ -116,3 +116,12 @@ Only executed checks and observed results are recorded here.
 - `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
 - README launch check: `npm run dev` reached Vite 8.4.1 at `http://127.0.0.1:5173/`; `curl -fsS http://127.0.0.1:5173/` returned the Russian HTML shell.
 - Blocked acceptance cases: T13 real review and the model-evaluation portion of T14 remain unverified because S1a has no API credentials or budget. The tested educational example is not a substitute for those checks. No provider call was made.
+
+## S1a follow-up — Local GigaChat configuration
+
+- Date: 2026-12-04.
+- The local `.env` now has an authorization key, `GIGACHAT_API_PERS` scope, and a selected model configured. Values are intentionally not recorded. `GIGACHAT_ALLOW_BILLABLE_REQUESTS` is `false`.
+- `npm run spike:ai`: FAIL before a successful OAuth/model-list response, both sandboxed and with external network permission; sanitized CLI output was `stage: unknown`, `errorCode: network_error`. No file upload or model generation occurred.
+- A separate unauthenticated Node 24 request to `https://api.giga.chat/v1/models` failed TLS verification with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`. `curl` to the GigaChat API host and the Gosuslugi certificate portal also reported an untrusted issuer; requests to `developers.sber.ru` and `www.google.com` returned HTTP 200.
+- [Official GigaChat certificate guidance](https://developers.sber.ru/docs/ru/gigachat/certificates) says the Ministry of Digital Development root certificate is required and documents `NODE_EXTRA_CA_CERTS` for Node.js. TLS verification was not disabled.
+- Limitation: the real UI mode is not connected to an API adapter. Restarting Vite only serves the existing educational UI. Full multimodal smoke testing also remains gated by the false billable-request flag; no spending was authorized or incurred.
