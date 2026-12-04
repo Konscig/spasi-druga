@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createInitialQuestState,
   engineTestParametersSchema,
+  questEngineStateSchema,
   reduceQuest,
   type EngineTestParameters,
   type QuestEngineState,
@@ -112,6 +113,20 @@ describe('deterministic quest engine', () => {
     expect(state.profile).toEqual({ ownerName: null, petName: null });
   });
 
+  it('persists and validates a partial Q0 draft without starting the route', () => {
+    const initial = createInitialQuestState(quest);
+    const draft = send(initial, {
+      type: 'Q0_DRAFT_UPDATED',
+      applicability: 'applicable',
+      profile: { petName: 'Мята' },
+    });
+    expect(draft.state.applicability).toBe('applicable');
+    expect(draft.state.safety).toBe('unknown');
+    expect(draft.state.profile).toEqual({ ownerName: null, petName: 'Мята' });
+    expect(draft.state.routeStatus).toBe('not_started');
+    expect(questEngineStateSchema.safeParse(draft.state).success).toBe(true);
+  });
+
   it('stops on a reported risk before evidence, timers, or assessments', () => {
     const initial = createInitialQuestState(quest);
     const risk = send(initial, {
@@ -196,6 +211,34 @@ describe('deterministic quest engine', () => {
     expect(unknown.state.stageStatus).toBe('awaiting_evidence');
     expect(unknown.state.completedAttempts.L1 ?? 0).toBe(0);
     expect(unknown.state.skillStatus).toBe('unknown');
+  });
+
+  it('does not count unknown evidence as complete and allows a later known answer', () => {
+    let state = startedState();
+    state = send(state, { type: 'ACTION_RECORDED', stageId: 'L1' }).state;
+    state = send(state, {
+      type: 'EVIDENCE_RECORDED',
+      stageId: 'L1',
+      evidenceId: 'unknown-location',
+      kind: 'location_photo',
+      value: 'Пока неизвестно',
+      unknown: true,
+    }).state;
+    expect(state.evidenceKinds).toEqual([]);
+    expect(state.unknownEvidenceKinds).toEqual(['location_photo']);
+
+    const blocked = send(state, { type: 'CHECK_PREPARED', stageId: 'L1' });
+    expect(blocked.state.stageStatus).toBe('awaiting_evidence');
+
+    const known = send(blocked.state, {
+      type: 'EVIDENCE_RECORDED',
+      stageId: 'L1',
+      evidenceId: 'known-location',
+      kind: 'location_photo',
+      value: 'Сохранено локально',
+    });
+    expect(known.state.evidenceKinds).toEqual(['location_photo']);
+    expect(known.state.unknownEvidenceKinds).toEqual([]);
   });
 
   it('repeats only the same stage and completes at the test-only limit without achievement', () => {

@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('spasi-druga-local');
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error('Could not reset test database'));
-    request.onblocked = () => reject(new Error('Test database reset was blocked'));
-  }));
+  await expect(page.getByText(/Сохранено на этом устройстве|Данные появятся после первого ответа/)).toBeVisible();
+  await page.evaluate(async () => {
+    const { clearSnapshot } = await import('/src/storage/indexed-db.ts');
+    await clearSnapshot();
+  });
+  await page.reload();
 });
 
 test('persists the session and photo Blob across reload, then clears both', async ({ page }) => {

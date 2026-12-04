@@ -52,3 +52,17 @@ Only executed checks and observed results are recorded here.
 - Initial `npm run test:e2e`: FAIL, one Playwright case lost its page execution context during `beforeEach` database reset. Test setup now resets IndexedDB directly before each case.
 - `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:e2e -- --repeat-each=5`: PASS, 10/10 browser runs in Chromium Headless Shell 159.0.8154.6.
 - Limitation: S2 delivers the validated fixture and pure engine; the user-facing quest flow is still the next S3 step. The GigaChat K1 gate remains blocked by missing local credentials, so this engine work is educational and does not depend on real review.
+
+## S3 — Local educational quest flow
+
+- Date: 2026-12-04.
+- Input: current Notion User Story Mapping v0.4 and research-draft quest outline fetched 2026-12-04; synthetic image `fixtures/litter-corner-clear.png` in browser checks.
+- Implemented one-question-at-a-time Q0 with optional local profile, applicability and safety stops; one active L1–L4 route; draft instructions and criteria labels; evidence text, unknown values, and Blob photos; local resume, persisted waits, safe stop, route result without skill achievement, and explicit local reset.
+- The route transition policy is explicitly test-only. It checks recorded candidate evidence for this interface demo; no skill threshold, observation duration, or repeat limit is supplied by the quest fixture. Unknown evidence does not count as complete. Photos are restricted to JPG/PNG/WebP up to 10 MiB and remain local.
+- Initial parallel browser run failed in storage-test setup because deleting IndexedDB was blocked while the app had an open connection. The setup now waits for app loading and clears stores transactionally; Playwright uses one worker for the single-profile browser flow.
+- An intermediate repeat run exposed an ambiguous Playwright text locator in the unknown-evidence assertion; the locator now selects the exact status text.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:e2e -- --repeat-each=3`: PASS, 18/18 browser runs in Chromium Headless Shell 159.0.8154.6, one worker. Covers optional Q0 profile, full route with unknown evidence, photo/state reload, wait reload and early check, safe stop without photo, and data reset.
+- `npm run test:engine`: PASS, 2 files / 17 tests.
+- `npm test`: PASS, 3 files / 22 tests.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
+- Limitation: this step does not provide expert-approved advice, an achievement rule, an AI review, or the automatic diary projection. S4 is next; S5 remains dependent on the blocked real API spike for its real mode.

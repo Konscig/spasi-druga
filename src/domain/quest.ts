@@ -29,6 +29,11 @@ export const questDefinitionSchema = z.object({
   stages: z.array(z.object({
     id: z.enum(stageIds),
     title: z.string().trim().min(1),
+    draftContent: z.object({
+      instruction: z.string().trim().min(1),
+      rationale: z.string().trim().min(1),
+      criterion: z.string().trim().min(1),
+    }).strict(),
     candidateEvidenceKinds: z.array(z.enum(evidenceKinds)).min(1),
   }).strict()).length(stageIds.length),
 }).strict().superRefine((value, context) => {

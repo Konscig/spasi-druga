@@ -18,6 +18,7 @@ npm test
 npm run test:engine
 npm run build
 npm run test:storage
+npm run test:e2e
 ```
 
 Приложение не требует API-ключа. Подключение реального GigaChat будет доступно только через локальный сервер-посредник; не вводите ключ в браузере и не добавляйте `.env` в Git.

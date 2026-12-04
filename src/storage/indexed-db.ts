@@ -16,6 +16,8 @@ export type StoredPhoto = {
   fileName: string;
   mimeType: string;
   createdAt: string;
+  stageId?: string;
+  evidenceKind?: string;
 };
 
 export type StoredSnapshot = {
