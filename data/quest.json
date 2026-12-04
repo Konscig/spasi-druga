@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "questId": "litter-friendship",
+  "title": "Дружба с лотком",
+  "contentStatus": "educational_draft",
+  "expertApproved": false,
+  "stages": ["L1", "L2", "L3", "L4"]
+}
