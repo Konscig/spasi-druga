@@ -66,3 +66,15 @@ Only executed checks and observed results are recorded here.
 - `npm test`: PASS, 3 files / 22 tests.
 - `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
 - Limitation: this step does not provide expert-approved advice, an achievement rule, an AI review, or the automatic diary projection. S4 is next; S5 remains dependent on the blocked real API spike for its real mode.
+
+## S4 — Automatic local diary
+
+- Date: 2026-12-04.
+- Input: current Notion User Story Mapping v0.4 (US-20/US-21) and plan S4 fetched 2026-12-04; engine events and synthetic browser data.
+- The diary is projected from the stored event stream in chronological order. It shows Q0 answers, action marks, evidence and unknown values, stage results with attempt numbers, waits, blocked early checks, safety/user stops, review status events, and photos linked by evidence ID.
+- `npm run test:e2e`: PASS, 7/7 Chromium tests. Verified journal/photo restoration after reload, two distinct test-only attempts after reload, unknown evidence stays visible, and reset removes both the diary and photos.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:storage`: PASS, 2/2 Chromium tests for Blob persistence and failed-write atomicity.
+- `npm run test:engine`: PASS, 2 files / 17 tests.
+- `npm test`: PASS, 3 files / 22 tests.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
+- Limitation: the diary is local to this browser and is cleared by the explicit reset. The final review report and consent flow remain S5; no AI call is made.

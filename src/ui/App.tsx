@@ -87,6 +87,143 @@ function lastEvidenceValue(state: QuestEngineState, kind: string): string {
   return typeof latest?.data.value === 'string' ? latest.data.value : 'Отмечено в учебном режиме';
 }
 
+type JournalEntry = {
+  id: string;
+  type: string;
+  at: string;
+  title: string;
+  detail: string;
+  photo?: StoredPhoto;
+};
+
+function buildJournalEntries(state: QuestEngineState, photos: StoredPhoto[]): JournalEntry[] {
+  const attempts = new Map<string, number>();
+  return state.events.map((event) => {
+    const stageId = typeof event.data.stageId === 'string' ? event.data.stageId : '';
+    const stageTitle = quest.stages.find((stage) => stage.id === stageId)?.title;
+    const stageLabel = stageTitle ? ` · ${stageTitle}` : '';
+    const value = typeof event.data.value === 'string' ? event.data.value : '';
+
+    if (event.type === 'assessment_recorded' && stageId && event.data.result !== 'unknown') {
+      attempts.set(stageId, (attempts.get(stageId) ?? 0) + 1);
+    }
+
+    if (event.type === 'q0_draft_updated') {
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: 'Ответ Q0 сохранён',
+        detail: 'Карточка и применимость сохранены локально.',
+      };
+    }
+    if (event.type === 'intake_answered') {
+      const applicability = event.data.applicability === 'applicable'
+        ? 'маршрут подходит по ответу пользователя'
+        : event.data.applicability === 'not_applicable' ? 'маршрут не подходит' : 'применимость не подтверждена';
+      const safety = event.data.safety === 'clear' ? 'срочная помощь не отмечена' : event.data.safety === 'risk_reported' ? 'отмечена необходимость помощи' : 'безопасность не подтверждена';
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: 'Знакомство Q0',
+        detail: `${applicability}; ${safety}.`,
+      };
+    }
+    if (event.type === 'action_recorded') {
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: `Действие владельца записано${stageLabel}`,
+        detail: 'Отметка не подтверждает навык питомца.',
+      };
+    }
+    if (event.type === 'evidence_recorded') {
+      const kind = typeof event.data.kind === 'string' && event.data.kind in evidenceLabels
+        ? event.data.kind as keyof typeof evidenceLabels
+        : null;
+      const photo = typeof event.data.evidenceId === 'string'
+        ? photos.find((item) => item.id === event.data.evidenceId)
+        : undefined;
+      const unknown = event.data.unknown === true;
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: `${unknown ? 'Неизвестное свидетельство' : 'Свидетельство записано'}${stageLabel}`,
+        detail: `${kind ? evidenceLabels[kind] : 'Данные'}${value ? ` · ${value}` : ''}`,
+        ...(photo ? { photo } : {}),
+      };
+    }
+    if (event.type === 'assessment_recorded') {
+      const attempt = attempts.get(stageId) ?? 0;
+      const result = event.data.result === 'passed'
+        ? 'учебный переход выполнен'
+        : event.data.result === 'not_met' ? 'критерий не подтверждён' : 'данных пока недостаточно';
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: `Проверка${stageLabel}${attempt > 0 ? ` · попытка ${attempt}` : ''}`,
+        detail: `${result}. Навык оценивается отдельно и остаётся неизвестным.`,
+      };
+    }
+    if (event.type === 'check_prepared') {
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: `Запрошена проверка${stageLabel}`,
+        detail: 'Движок проверил наличие учебных свидетельств.',
+      };
+    }
+    if (event.type === 'wait_ticked') {
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: `Проверено ожидание${stageLabel}`,
+        detail: 'Проверка выполнена по времени, переданному движку.',
+      };
+    }
+    if (event.type === 'command_blocked') {
+      const reason = typeof event.data.reason === 'string'
+        ? resultMessages[event.data.reason] ?? 'Команда пока недоступна.'
+        : 'Команда пока недоступна.';
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: `Действие отложено${stageLabel}`,
+        detail: reason,
+      };
+    }
+    if (event.type === 'safety_checked') {
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: event.data.safety === 'risk_reported' ? 'Маршрут остановлен по безопасности' : 'Проверка безопасности',
+        detail: event.data.safety === 'risk_reported'
+          ? 'Переходы по маршруту прекращены.'
+          : 'Статус безопасности сохранён.',
+      };
+    }
+    if (event.type === 'stop_requested') {
+      return {
+        id: event.id, type: event.type, at: event.at,
+        title: 'Маршрут остановлен',
+        detail: 'Остановка доступна на любом этапе.',
+      };
+    }
+    const reviewTitles: Record<string, string> = {
+      review_requested: 'Ревью запрошено',
+      review_succeeded: 'Ревью готово',
+      review_failed: 'Ревью завершилось ошибкой',
+      review_declined: 'Передача данных отклонена',
+    };
+    return {
+      id: event.id,
+      type: event.type,
+      at: event.at,
+      title: reviewTitles[event.type] ?? 'Событие маршрута',
+      detail: event.type.startsWith('review_')
+        ? 'Статус ревью не меняет прогресс маршрута или навык.'
+        : 'Сохранено в истории маршрута.',
+    };
+  });
+}
+
+function formatJournalTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Время неизвестно'
+    : new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
 export function App() {
   const [engineState, setEngineState] = useState<QuestEngineState | null>(null);
   const [photos, setPhotos] = useState<StoredPhoto[]>([]);
@@ -308,6 +445,7 @@ export function App() {
   const currentStagePhotos = currentStage
     ? photos.filter((photo) => photo.stageId === currentStage.id)
     : [];
+  const journalEntries = engineState ? buildJournalEntries(engineState, photos) : [];
   const passedStageIds = new Set(engineState?.events
     .filter((event) => event.type === 'assessment_recorded' && event.data.result === 'passed')
     .map((event) => event.data.stageId));
@@ -674,6 +812,38 @@ export function App() {
         <section className="quest-card flow-card outcome-card" role="status">
           <h2>Маршрут не начат</h2>
           <p>Если питомцу может требоваться срочная помощь, остановите учебный сценарий и свяжитесь с ветеринарной клиникой.</p>
+        </section>
+      )}
+
+      {engineState && journalEntries.length > 0 && (
+        <section className="quest-card flow-card journal-card" aria-labelledby="journal-title" data-testid="journal">
+          <div className="quest-heading">
+            <div>
+              <p className="eyebrow">ЛОКАЛЬНАЯ ИСТОРИЯ</p>
+              <h2 id="journal-title">Дневник пути</h2>
+            </div>
+            <span className="journal-count">{journalEntries.length} записей</span>
+          </div>
+          <p className="quest-copy">История собирается автоматически из событий, попыток, наблюдений и фотографий.</p>
+          <ol className="journal-list">
+            {journalEntries.map((entry) => (
+              <li className="journal-entry" data-testid={`journal-entry-${entry.type}`} key={entry.id}>
+                <span className="journal-marker" aria-hidden="true" />
+                <div className="journal-content">
+                  <time dateTime={entry.at}>{formatJournalTime(entry.at)}</time>
+                  <strong>{entry.title}</strong>
+                  <p>{entry.detail}</p>
+                  {entry.photo && (
+                    <figure className="journal-photo">
+                      {photoUrls[entry.photo.id] && <img src={photoUrls[entry.photo.id]} alt={entry.photo.fileName} />}
+                      <figcaption>{entry.photo.fileName} · сохранено на этом устройстве</figcaption>
+                    </figure>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="field-hint">Дневник и фотографии хранятся только в этом браузере и удаляются кнопкой сброса.</p>
         </section>
       )}
 

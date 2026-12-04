@@ -41,12 +41,17 @@ test('runs Q0 with optional fields skipped, then restores the active stage and p
   await expect(page.getByRole('heading', { name: 'Уютный уголок' })).toBeVisible();
   await expect(page.getByText(/Сохранено локально · litter-corner-clear\.png/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Действие записано' })).toBeDisabled();
+  const journal = page.getByTestId('journal');
+  await expect(journal.getByText('Знакомство Q0')).toBeVisible();
+  await expect(journal.getByTestId('journal-entry-evidence_recorded')).toHaveCount(2);
+  await expect(journal.getByText(/litter-corner-clear\.png · сохранено на этом устройстве/)).toBeVisible();
 
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Удалить локальные данные' }).click();
   await expect(page.getByRole('heading', { name: 'Перед началом' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Перед началом' })).toBeVisible();
+  await expect(page.getByTestId('journal')).toHaveCount(0);
   const cleared = await page.evaluate(async () => {
     const { loadSnapshot } = await import('/src/storage/indexed-db.ts');
     return loadSnapshot();
@@ -106,6 +111,63 @@ test('restores an observation wait after reload and keeps early checking from be
   await expect(page.getByRole('heading', { name: 'Уютный уголок' })).toBeVisible();
 });
 
+test('projects repeated attempts into the journal without granting skill achievement', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText(/Данные появятся после первого ответа/)).toBeVisible();
+  await page.evaluate(async () => {
+    const { quest } = await import('/src/domain/quest.ts');
+    const { createInitialQuestState, reduceQuest } = await import('/src/domain/engine.ts');
+    const { saveSnapshot } = await import('/src/storage/indexed-db.ts');
+    const parameters = {
+      source: 'test_only' as const,
+      label: 'TEST ONLY — not a product or veterinary rule' as const,
+      stageRules: {
+        L1: {
+          requiredEvidenceKinds: ['environment_checklist' as const],
+          observation: { mode: 'none' as const },
+          maxAttempts: 2,
+          onLimit: 'complete_without_achievement' as const,
+        },
+        L2: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
+        L3: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
+        L4: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
+      },
+    };
+    let now = Date.now();
+    let state = createInitialQuestState(quest);
+    const dispatch = (event: Parameters<typeof reduceQuest>[1]) => {
+      state = reduceQuest(state, event, quest, now++, parameters).state;
+    };
+    dispatch({ type: 'INTAKE_ANSWERED', applicability: 'applicable', safety: 'clear' });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      dispatch({ type: 'ACTION_RECORDED', stageId: 'L1' });
+      dispatch({
+        type: 'EVIDENCE_RECORDED',
+        stageId: 'L1',
+        evidenceId: `checklist-${attempt}`,
+        kind: 'environment_checklist',
+        value: 'Тестовая отметка',
+      });
+      dispatch({ type: 'CHECK_PREPARED', stageId: 'L1' });
+      dispatch({ type: 'ASSESSMENT_RECORDED', stageId: 'L1', result: 'not_met' });
+    }
+    await saveSnapshot({
+      id: 'current',
+      questVersion: quest.version,
+      updatedAt: new Date(now).toISOString(),
+      state,
+    }, []);
+  });
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
+  const journal = page.getByTestId('journal');
+  await expect(journal.getByTestId('journal-entry-assessment_recorded')).toHaveCount(2);
+  await expect(journal.getByText(/попытка 1/)).toBeVisible();
+  await expect(journal.getByText(/попытка 2/)).toBeVisible();
+  await expect(page.getByText('Неизвестно', { exact: true })).toBeVisible();
+});
+
 test('completes the educational route without awarding skill achievement', async ({ page }) => {
   await startRoute(page);
   await completeStage(page, ['location_photo', 'environment_checklist']);
@@ -129,4 +191,8 @@ test('completes the educational route without awarding skill achievement', async
   await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
   await expect(page.getByText('Неизвестно', { exact: true })).toBeVisible();
   await expect(page.getByText(/Достижение не присвоено/)).toBeVisible();
+  const journal = page.getByTestId('journal');
+  await expect(journal.getByTestId('journal-entry-assessment_recorded')).toHaveCount(4);
+  await expect(journal.getByTestId('journal-entry-evidence_recorded').filter({ hasText: 'Неизвестное свидетельство' })).toHaveCount(1);
+  await expect(journal.locator('.journal-photo')).toHaveCount(3);
 });
