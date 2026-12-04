@@ -78,3 +78,16 @@ Only executed checks and observed results are recorded here.
 - `npm test`: PASS, 3 files / 22 tests.
 - `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
 - Limitation: the diary is local to this browser and is cleared by the explicit reset. The final review report and consent flow remain S5; no AI call is made.
+
+## S5 — Final review and educational example
+
+- Date: 2026-12-04.
+- Input: current Notion `plan.md` S5, `logic.md` section 6, and User Story Mapping v0.4 fetched 2026-12-04; the separate S1a API spike remains blocked as recorded above.
+- The review JSON contract accepts only the exact criterion assessments. It rejects unknown or duplicate criterion IDs, duplicate or disallowed evidence references, and non-insufficient statuses without evidence. Report strengths, areas for attention, unknowns, and the summary are built locally from validated criterion statuses; free-form top-level model summaries are rejected.
+- The final screen is available after a route completion or stop. Its local example is labeled `Учебный пример, ИИ не вызывался`, generated from a synthetic assessment fixture, and explicitly unrelated to the user's profile, route, and photos. The fixture is reconstructed from a persisted review event after reload. Declining external transfer preserves the route and local event history.
+- The real mode is visibly unavailable. No user data or photo is sent, and the browser test observed no external requests while opening the educational example. Duplicate pending engine requests are blocked; failed review status preserves route/skill and permits a later retry. These are local state/contract checks, not a provider/network integration test.
+- `npm run test:review`: PASS, 3 files / 24 tests, including contract validation, status-derived report sections, the synthetic example, duplicate request blocking, failed status, and retry.
+- `npm test`: PASS, 4 files / 26 tests.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build. An initial build caught a TypeScript error in the deliberately invalid-ID test fixture; the fixture was corrected and the build passed on rerun.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:e2e`: PASS, 7/7 Chromium tests. The initial sandboxed run could not bind `127.0.0.1:4173` (`EPERM`); rerun with local loopback access passed. Verified refusal across reload, sample sections and disclaimer, persisted sample report, and zero external requests for the educational path.
+- Limitation: no real GigaChat adapter is enabled or tested. `.env`, API credentials, and a billable-call budget are unavailable; authorization, provider schema behavior, network errors, usage, and deletion remain unverified. The interface does not silently fall back to the educational example.

@@ -67,6 +67,14 @@ test('stops safely without requiring a photo', async ({ page }) => {
   await page.getByRole('button', { name: 'Нужна помощь — остановить' }).click();
   await expect(page.getByRole('heading', { name: 'Маршрут остановлен' })).toBeVisible();
   await expect(page.getByText(/Не ждите фото, таймер или итоговое ревью/)).toBeVisible();
+  const review = page.getByTestId('final-review');
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId('real-review-unavailable')).toContainText('реальный вызов не проверен');
+  await review.getByRole('button', { name: 'Не передавать данные' }).click();
+  await expect(review.getByText(/Вы отказались от внешней передачи/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Маршрут остановлен' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('final-review').getByText(/Вы отказались от внешней передачи/)).toBeVisible();
 });
 
 test('restores an observation wait after reload and keeps early checking from becoming failure', async ({ page }) => {
@@ -195,4 +203,23 @@ test('completes the educational route without awarding skill achievement', async
   await expect(journal.getByTestId('journal-entry-assessment_recorded')).toHaveCount(4);
   await expect(journal.getByTestId('journal-entry-evidence_recorded').filter({ hasText: 'Неизвестное свидетельство' })).toHaveCount(1);
   await expect(journal.locator('.journal-photo')).toHaveCount(3);
+
+  const externalRequests: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith('http://127.0.0.1:')) externalRequests.push(request.url());
+  });
+  const review = page.getByTestId('final-review');
+  await review.getByRole('button', { name: 'Посмотреть учебный пример' }).click();
+  const report = review.getByTestId('educational-review-report');
+  await expect(report).toContainText('Учебный пример, ИИ не вызывался');
+  await expect(report).toContainText('не относится к вашему маршруту, профилю или фотографиям');
+  await expect(report.getByRole('heading', { name: 'Сильные стороны' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Зоны для внимания' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Неизвестные данные' })).toBeVisible();
+  await expect(journal.getByText(/Учебный пример, ИИ не вызывался/)).toBeVisible();
+  expect(externalRequests).toEqual([]);
+
+  await page.reload();
+  await expect(page.getByTestId('educational-review-report')).toBeVisible();
+  await expect(page.getByTestId('final-review').getByText('Учебный пример открыт')).toBeVisible();
 });

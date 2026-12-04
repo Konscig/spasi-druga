@@ -204,6 +204,28 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .journal-photo { display: grid; gap: 5px; margin: 6px 0 0; }
 .journal-photo img { display: block; width: min(100%, 240px); max-height: 180px; object-fit: contain; border-radius: 8px; background: #f5f4ee; }
 .journal-photo figcaption { color: #899186; font-size: 9px; overflow-wrap: anywhere; }
+.review-card { border-color: #dfe7dc; }
+.review-card > h2 { margin-bottom: 8px; }
+.review-mode, .review-choice { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 16px; border: 1px solid #e8e8df; border-radius: 13px; background: #fff; }
+.review-mode h3, .review-choice h3, .review-report h3 { margin: 0 0 7px; color: #3c4e40; font-size: 14px; }
+.review-mode p, .review-choice p { margin: 0 0 7px; color: #69756b; font-size: 11px; line-height: 1.6; }
+.unavailable-review { margin-bottom: 12px; border-color: #eadfbd; background: #fbf7e9; }
+.unavailable-review h3 { color: #675d3f; }
+.unavailable-review .field-hint { color: #807455; }
+.status-pill { display: inline-flex; flex: 0 0 auto; padding: 6px 9px; border-radius: 999px; background: #edf2e9; color: #55715a; font-size: 10px; font-weight: 650; }
+.review-choice { display: grid; }
+.review-choice .button-row { justify-content: flex-start; }
+.review-choice .primary-button { margin-left: 0; }
+.review-report { padding: 18px; margin-top: 14px; border: 1px solid #dfe7dc; border-radius: 13px; background: #fbfcf8; color: #5c685e; font-size: 11px; line-height: 1.6; }
+.review-report-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.review-report-heading .eyebrow { margin-bottom: 6px; color: #56745d; }
+.review-report > .notice { margin-bottom: 12px; }
+.review-report > p:not(.eyebrow):not(.notice):not(.field-hint) { color: #657266; }
+.review-sections { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.review-sections section { padding: 12px; border: 1px solid #e8eae1; border-radius: 10px; background: #fff; }
+.review-sections h4 { margin: 0 0 7px; color: #46594a; font-size: 11px; }
+.review-sections ul { display: grid; gap: 8px; padding-left: 17px; margin: 0; }
+.review-sections li, .review-sections p { margin: 0; color: #707b71; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 
 @media (max-width: 700px) {
   .status-strip, .privacy-panel { font-size: 9px; }
@@ -218,4 +240,8 @@ button:disabled { cursor: not-allowed; opacity: .58; }
   .storage-caption { display: none; }
   .site-footer { align-items: flex-start; }
   .journal-entry { grid-template-columns: 13px 1fr; gap: 9px; }
+  .review-mode { display: grid; }
+  .review-sections { grid-template-columns: 1fr; }
+  .review-report { padding: 14px; }
+  .review-report-heading { display: grid; }
 }

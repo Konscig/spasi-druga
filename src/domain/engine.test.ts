@@ -292,8 +292,8 @@ describe('deterministic quest engine', () => {
     expect(state.skillStatus).toBe('partial');
     expect(state.reviewStatus).toBe('not_requested');
 
-    const requested = send(state, { type: 'REVIEW_REQUESTED' }, startTime + offset);
-    const ready = send(requested.state, { type: 'REVIEW_SUCCEEDED' }, startTime + offset + 1);
+    const requested = send(state, { type: 'REVIEW_REQUESTED', mode: 'educational_example' }, startTime + offset);
+    const ready = send(requested.state, { type: 'REVIEW_SUCCEEDED', mode: 'educational_example' }, startTime + offset + 1);
     expect(ready.state.routeStatus).toBe('completed');
     expect(ready.state.skillStatus).toBe('partial');
     expect(ready.state.reviewStatus).toBe('ready');
@@ -301,12 +301,37 @@ describe('deterministic quest engine', () => {
 
   it('allows review after a safe stop and keeps progress when the user declines', () => {
     const stopped = send(startedState(), { type: 'STOP_REQUESTED' });
-    const requested = send(stopped.state, { type: 'REVIEW_REQUESTED' }, startTime + 1);
-    const declined = send(requested.state, { type: 'REVIEW_DECLINED' }, startTime + 2);
+    const declined = send(stopped.state, { type: 'REVIEW_DECLINED' }, startTime + 1);
     expect(declined.state.routeStatus).toBe('stopped');
     expect(declined.state.stopReason).toBe('user');
     expect(declined.state.reviewStatus).toBe('declined');
-    expect(declined.state.events).toHaveLength(stopped.state.events.length + 2);
+    expect(declined.state.events).toHaveLength(stopped.state.events.length + 1);
+  });
+
+  it('blocks a duplicate pending review request without changing route progress', () => {
+    const stopped = send(startedState(), { type: 'STOP_REQUESTED' });
+    const requested = send(stopped.state, { type: 'REVIEW_REQUESTED', mode: 'real_ai' }, startTime + 1);
+    const duplicate = send(requested.state, { type: 'REVIEW_REQUESTED', mode: 'real_ai' }, startTime + 2);
+
+    expect(duplicate.outcome).toBe('blocked');
+    expect(duplicate.reason).toBe('review_already_pending');
+    expect(duplicate.state.reviewStatus).toBe('pending');
+    expect(duplicate.state.routeStatus).toBe('stopped');
+    expect(duplicate.state.skillStatus).toBe(stopped.state.skillStatus);
+    expect(duplicate.state.events.at(-1)?.type).toBe('command_blocked');
+  });
+
+  it('keeps route progress after a failed review and permits a retry', () => {
+    const completed = quest.stages.reduce((state, stage, index) => passStage(state, stage.id, index * 10), startedState());
+    const requested = send(completed, { type: 'REVIEW_REQUESTED', mode: 'real_ai' }, startTime + 100);
+    const failed = send(requested.state, { type: 'REVIEW_FAILED' }, startTime + 101);
+    const retried = send(failed.state, { type: 'REVIEW_REQUESTED', mode: 'real_ai' }, startTime + 102);
+
+    expect(failed.state.routeStatus).toBe('completed');
+    expect(failed.state.skillStatus).toBe(completed.skillStatus);
+    expect(failed.state.reviewStatus).toBe('failed');
+    expect(retried.state.reviewStatus).toBe('pending');
+    expect(retried.state.routeStatus).toBe(completed.routeStatus);
   });
 
   it('sets achieved only from an explicit deterministic engine rule', () => {

@@ -16,6 +16,7 @@ import {
   type StoredPhoto,
   type StoredSession,
 } from '../storage/indexed-db';
+import { createEducationalExampleReport } from '../review/educational-example';
 
 type StorageStatus = 'loading' | 'ready' | 'saving' | 'saved' | 'error' | 'incompatible';
 
@@ -75,6 +76,7 @@ const resultMessages: Record<string, string> = {
   wait_not_elapsed: 'Время ожидания ещё не наступило. Это не считается неудачей.',
   check_not_ready: 'Этап пока не готов к такой проверке.',
   review_requires_terminal_route: 'Итоговый экран доступен после завершения или остановки маршрута.',
+  review_already_pending: 'Ревью уже выполняется. Повторный запрос не отправлен.',
   review_not_pending: 'Сначала начните итоговое ревью.',
 };
 
@@ -205,13 +207,22 @@ function buildJournalEntries(state: QuestEngineState, photos: StoredPhoto[]): Jo
       review_failed: 'Ревью завершилось ошибкой',
       review_declined: 'Передача данных отклонена',
     };
+    const reviewDetail = event.type === 'review_requested'
+      ? event.data.mode === 'educational_example'
+        ? 'Выбран локальный синтетический пример; данные не передаются.'
+        : 'Запрошено реальное ревью.'
+      : event.type === 'review_succeeded' && event.data.mode === 'educational_example'
+        ? 'Учебный пример, ИИ не вызывался. Использованы только синтетические данные.'
+        : event.type === 'review_declined'
+          ? 'Внешняя передача данных отклонена; маршрут и фотографии остаются на устройстве.'
+          : 'Статус ревью не меняет прогресс маршрута или навык.';
     return {
       id: event.id,
       type: event.type,
       at: event.at,
       title: reviewTitles[event.type] ?? 'Событие маршрута',
       detail: event.type.startsWith('review_')
-        ? 'Статус ревью не меняет прогресс маршрута или навык.'
+        ? reviewDetail
         : 'Сохранено в истории маршрута.',
     };
   });
@@ -436,6 +447,16 @@ export function App() {
     dispatch({ type: 'ASSESSMENT_RECORDED', stageId, result: 'passed' });
   }
 
+  function showEducationalReview() {
+    const requested = dispatch({ type: 'REVIEW_REQUESTED', mode: 'educational_example' });
+    if (requested?.state.reviewStatus !== 'pending') return;
+    dispatch({ type: 'REVIEW_SUCCEEDED', mode: 'educational_example' });
+  }
+
+  function declineExternalReview() {
+    dispatch({ type: 'REVIEW_DECLINED' });
+  }
+
   const busy = storageStatus === 'loading';
   const canInteract = engineState !== null && !busy && !resetting && !loadBlocked && storageStatus !== 'incompatible';
   const currentStage = engineState?.currentStageId
@@ -446,6 +467,13 @@ export function App() {
     ? photos.filter((photo) => photo.stageId === currentStage.id)
     : [];
   const journalEntries = engineState ? buildJournalEntries(engineState, photos) : [];
+  const successfulReview = engineState
+    ? [...engineState.events].reverse().find((event) => event.type === 'review_succeeded')
+    : undefined;
+  const educationalReview = engineState?.reviewStatus === 'ready'
+    && successfulReview?.data.mode === 'educational_example'
+    ? createEducationalExampleReport()
+    : null;
   const passedStageIds = new Set(engineState?.events
     .filter((event) => event.type === 'assessment_recorded' && event.data.result === 'passed')
     .map((event) => event.data.stageId));
@@ -461,6 +489,13 @@ export function App() {
     saved: 'Сохранено на этом устройстве',
     error: 'Ошибка локального хранилища',
     incompatible: 'Нужна проверка версии сохранения',
+  };
+  const reviewStatusText: Record<string, string> = {
+    not_requested: 'Не выбрано',
+    pending: 'Ожидает результата',
+    ready: educationalReview ? 'Учебный пример открыт' : 'Отчёт готов',
+    failed: 'Ошибка',
+    declined: 'Передача отклонена',
   };
 
   if (storageStatus === 'incompatible') {
@@ -792,7 +827,7 @@ export function App() {
           <div className="outcome-grid">
             <div><span>Маршрут</span><strong>{engineState.routeStatus === 'completed' ? 'Завершён' : 'Остановлен'}</strong></div>
             <div><span>Навык</span><strong>{engineState.skillStatus === 'unknown' ? 'Неизвестно' : engineState.skillStatus === 'achieved' ? 'Освоен по критерию движка' : engineState.skillStatus === 'partial' ? 'Частичное освоение' : 'Не освоен по критерию движка'}</strong></div>
-            <div><span>Ревью</span><strong>{engineState.reviewStatus === 'not_requested' ? 'Не запрошено' : engineState.reviewStatus}</strong></div>
+            <div><span>Ревью</span><strong>{reviewStatusText[engineState.reviewStatus]}</strong></div>
           </div>
           <div className="notice notice-warn">
             Прохождение этого учебного сценария не подтверждает навык. Достижение не присвоено, поскольку критерий освоения не утверждён.
@@ -804,7 +839,82 @@ export function App() {
             <p className="safety-copy">По выбранному ответу этот учебный маршрут не подходит. Задание не запускалось.</p>
           )}
           {engineState.stopReason === 'user' && <p className="field-hint">Маршрут остановлен по вашему выбору.</p>}
-          <p className="field-hint">Итоговый экран ревью остаётся отдельным шагом. Реальный ИИ в этой версии не вызывается.</p>
+          <p className="field-hint">Прогресс маршрута и статус навыка не зависят от ревью.</p>
+        </section>
+      )}
+
+      {engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
+        <section className="quest-card flow-card review-card" aria-labelledby="review-title" data-testid="final-review">
+          <p className="eyebrow">ФИНАЛЬНЫЙ ЭТАП</p>
+          <h2 id="review-title">Итоговое ревью</h2>
+          <p className="quest-copy">Выберите, что показать. Отказ от внешней передачи не меняет маршрут или локальные данные.</p>
+
+          <div className="review-mode unavailable-review" data-testid="real-review-unavailable">
+            <div>
+              <h3>Реальное ИИ-ревью недоступно</h3>
+              <p>Доступ к API не настроен и реальный вызов не проверен. Ничего из профиля, событий или фотографий не отправляется.</p>
+              <p className="field-hint">Внешняя передача может быть включена только после проверки API и отдельного согласия перед отправкой.</p>
+            </div>
+            <span className="status-pill">Не подключено</span>
+          </div>
+
+          <div className="review-choice">
+            <div>
+              <h3>Учебный пример</h3>
+              <p>Показывает формат отчёта на синтетическом наборе критериев и свидетельств. Данные вашего маршрута и фотографии не используются.</p>
+            </div>
+            <div className="button-row">
+              <button
+                className="primary-button"
+                type="button"
+                disabled={!canInteract || engineState.reviewStatus === 'pending' || Boolean(educationalReview)}
+                onClick={showEducationalReview}
+              >
+                {educationalReview ? 'Учебный пример открыт' : 'Посмотреть учебный пример'}
+              </button>
+              <button
+                className="outline-button"
+                type="button"
+                disabled={!canInteract || engineState.reviewStatus === 'pending' || engineState.reviewStatus === 'declined' || Boolean(educationalReview)}
+                onClick={declineExternalReview}
+              >
+                Не передавать данные
+              </button>
+            </div>
+          </div>
+
+          {engineState.reviewStatus === 'pending' && <p className="notice notice-warn" role="status">Ревью ожидает результата. Повторный запрос заблокирован.</p>}
+          {engineState.reviewStatus === 'declined' && <p className="notice" role="status">Вы отказались от внешней передачи. Маршрут и локальная история сохранены.</p>}
+          {engineState.reviewStatus === 'failed' && <p className="notice notice-warn" role="alert">Ревью завершилось ошибкой. Прогресс маршрута сохранён; можно выбрать учебный пример без передачи данных.</p>}
+
+          {educationalReview && (
+            <article className="review-report" data-testid="educational-review-report">
+              <div className="review-report-heading">
+                <div>
+                  <p className="eyebrow">{educationalReview.label}</p>
+                  <h3>Пример отчёта по синтетическим данным</h3>
+                </div>
+                <span className="status-pill">ИИ не вызывался</span>
+              </div>
+              <p className="notice notice-warn">{educationalReview.disclaimer}</p>
+              <p>{educationalReview.summary}</p>
+              <div className="review-sections">
+                <section aria-labelledby="review-strengths-title">
+                  <h4 id="review-strengths-title">Сильные стороны</h4>
+                  {educationalReview.strengths.length > 0 ? <ul>{educationalReview.strengths.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
+                </section>
+                <section aria-labelledby="review-improvements-title">
+                  <h4 id="review-improvements-title">Зоны для внимания</h4>
+                  {educationalReview.improvements.length > 0 ? <ul>{educationalReview.improvements.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
+                </section>
+                <section aria-labelledby="review-unknowns-title">
+                  <h4 id="review-unknowns-title">Неизвестные данные</h4>
+                  {educationalReview.unknowns.length > 0 ? <ul>{educationalReview.unknowns.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
+                </section>
+              </div>
+              <p className="field-hint">Статусы разделов получены из проверенных статусов критериев. Структурная проверка не доказывает истинность распознавания.</p>
+            </article>
+          )}
         </section>
       )}
 

@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { validateReviewResponse } from './contract';
+import { buildReviewReport, validateReviewResponse, type ReviewResponse } from './contract';
 
-function validReview() {
+function validReview(): ReviewResponse {
   return {
     criteria: [
-      { criterion_id: 'C01', evidence_ids: ['E01'], status: 'supported', explanation: 'Синтетическое подтверждение по кадру.' },
-      { criterion_id: 'C02', evidence_ids: ['E01', 'E04'], status: 'supported', explanation: 'Синтетическое подтверждение в видимой области.' },
-      { criterion_id: 'C03', evidence_ids: [], status: 'insufficient', explanation: 'Сведений о шуме нет.' },
-      { criterion_id: 'C04.1', evidence_ids: ['E02'], status: 'supported', explanation: 'Есть синтетический самоотчёт.' },
+      { criterion_id: 'C01', evidence_ids: ['E01'], status: 'supported', explanation: 'Свободный подход виден в синтетическом кадре.' },
+      { criterion_id: 'C02', evidence_ids: ['E01', 'E04'], status: 'needs_improvement', explanation: 'В синтетических кадрах видна только часть области.' },
+      { criterion_id: 'C03', evidence_ids: [], status: 'insufficient', explanation: 'Сведений об уровне шума нет.' },
+      { criterion_id: 'C04.1', evidence_ids: ['E02'], status: 'supported', explanation: 'Синтетический самоотчёт содержит эту отметку.' },
       { criterion_id: 'C04.2', evidence_ids: [], status: 'insufficient', explanation: 'Сведений об этом действии нет.' },
-      { criterion_id: 'C04.3', evidence_ids: ['E02'], status: 'supported', explanation: 'Есть синтетический самоотчёт.' },
+      { criterion_id: 'C04.3', evidence_ids: ['E02'], status: 'supported', explanation: 'Синтетический самоотчёт содержит эту запись.' },
     ],
-    strengths: ['Есть описание видимого результата.'],
-    improvements: [],
-    unknowns: ['Нет наблюдения за шумом.'],
-    summary: 'Учебный пример без выводов об освоении навыка.',
   };
 }
 
@@ -51,7 +47,9 @@ describe('final review response contract', () => {
   });
 
   it('rejects unknown criterion IDs and duplicate evidence references', () => {
-    const unknownCriterion = validReview();
+    const unknownCriterion = structuredClone(validReview()) as unknown as {
+      criteria: Array<{ criterion_id: string; evidence_ids: string[]; status: string; explanation: string }>;
+    };
     unknownCriterion.criteria[0] = { ...unknownCriterion.criteria[0], criterion_id: 'C99' };
     const unknownResult = validateReviewResponse(unknownCriterion);
     expect(unknownResult.success).toBe(false);
@@ -64,12 +62,24 @@ describe('final review response contract', () => {
     if (!duplicateResult.success) expect(duplicateResult.issues).toContain('C01.evidence_ids.duplicate');
   });
 
-  it('requires evidence for a needs_improvement assessment', () => {
-    const response = validReview();
-    response.criteria[3] = { ...response.criteria[3], status: 'needs_improvement', evidence_ids: [] };
+  it('derives every report section and the summary from validated criterion statuses', () => {
+    const validation = validateReviewResponse(validReview());
+    expect(validation.success).toBe(true);
+    if (!validation.success) return;
 
-    const result = validateReviewResponse(response);
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.issues).toContain('C04.1.non_insufficient_without_evidence');
+    const report = buildReviewReport(validation.data);
+    expect(report.strengths).toHaveLength(3);
+    expect(report.improvements).toHaveLength(1);
+    expect(report.unknowns).toHaveLength(2);
+    expect(report.summary).toContain('сильные стороны');
+    expect(report.summary).toContain('зоны для внимания');
+    expect(report.summary).toContain('неизвестные данные');
+    expect(report.summary).toContain('не устанавливает освоение навыка');
+    expect(report).not.toHaveProperty('modelSummary');
+  });
+
+  it('rejects free-form top-level summaries instead of trusting them over criterion statuses', () => {
+    const response = { ...validReview(), summary: 'Навык точно освоен.' };
+    expect(validateReviewResponse(response).success).toBe(false);
   });
 });

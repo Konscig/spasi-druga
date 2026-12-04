@@ -13,6 +13,7 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "test:engine": "vitest run src/domain/quest.test.ts src/domain/engine.test.ts",
+    "test:review": "vitest run src/review src/domain/engine.test.ts",
     "test:storage": "playwright test --config=playwright.config.ts tests/storage.spec.ts",
     "test:e2e": "playwright test --config=playwright.config.ts",
     "spike:ai": "node --env-file-if-exists=.env --import=tsx scripts/spike-ai.ts",

@@ -17,6 +17,7 @@ export type StageStatus =
 
 export type ApplicabilityStatus = 'unknown' | 'applicable' | 'not_applicable';
 export type SafetyStatus = 'unknown' | 'clear' | 'risk_reported';
+export type ReviewMode = 'educational_example' | 'real_ai';
 
 const testStageRuleSchema = z.object({
   requiredEvidenceKinds: z.array(z.enum(evidenceKinds)),
@@ -137,8 +138,8 @@ export type QuestEvent =
   | { type: 'CHECK_PREPARED'; stageId: StageId }
   | { type: 'WAIT_TICKED'; stageId: StageId }
   | { type: 'ASSESSMENT_RECORDED'; stageId: StageId; result: 'passed' | 'not_met' | 'unknown' }
-  | { type: 'REVIEW_REQUESTED' }
-  | { type: 'REVIEW_SUCCEEDED' }
+  | { type: 'REVIEW_REQUESTED'; mode: ReviewMode }
+  | { type: 'REVIEW_SUCCEEDED'; mode: ReviewMode }
   | { type: 'REVIEW_FAILED' }
   | { type: 'REVIEW_DECLINED' };
 
@@ -157,6 +158,7 @@ export type EngineBlockReason =
   | 'wait_not_elapsed'
   | 'check_not_ready'
   | 'review_requires_terminal_route'
+  | 'review_already_pending'
   | 'review_not_pending';
 
 export type EngineResult = {
@@ -211,11 +213,12 @@ function eventData(event: QuestEvent): Record<string, string | number | boolean 
     case 'SAFETY_CHECKED':
       return { safety: event.safety };
     case 'STOP_REQUESTED':
-    case 'REVIEW_REQUESTED':
-    case 'REVIEW_SUCCEEDED':
     case 'REVIEW_FAILED':
     case 'REVIEW_DECLINED':
       return {};
+    case 'REVIEW_REQUESTED':
+    case 'REVIEW_SUCCEEDED':
+      return { mode: event.mode };
     case 'ACTION_RECORDED':
     case 'CHECK_PREPARED':
     case 'WAIT_TICKED':
@@ -434,9 +437,11 @@ export function reduceQuest(
       return block(state, 'review_requires_terminal_route', event, now);
     }
     if (event.type === 'REVIEW_REQUESTED') {
+      if (state.reviewStatus === 'pending') return block(state, 'review_already_pending', event, now);
       return apply(state, event, now, { reviewStatus: 'pending' });
     }
     if (event.type === 'REVIEW_DECLINED') {
+      if (state.reviewStatus === 'declined') return { state, outcome: 'ignored' };
       return apply(state, event, now, { reviewStatus: 'declined' });
     }
     if (state.reviewStatus !== 'pending') return block(state, 'review_not_pending', event, now);

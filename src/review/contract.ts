@@ -10,13 +10,53 @@ export const reviewResponseSchema = z.object({
     status: z.enum(['supported', 'needs_improvement', 'insufficient']),
     explanation: z.string().trim().min(1).max(500),
   }).strict()).length(criterionIds.length),
-  strengths: z.array(z.string().trim().min(1).max(240)).max(6),
-  improvements: z.array(z.string().trim().min(1).max(240)).max(6),
-  unknowns: z.array(z.string().trim().min(1).max(240)).max(6),
-  summary: z.string().trim().min(1).max(500),
 }).strict();
 
 export type ReviewResponse = z.infer<typeof reviewResponseSchema>;
+
+const criterionLabels: Record<(typeof criterionIds)[number], string> = {
+  C01: 'Видимый свободный подход',
+  C02: 'Видимая область рядом с лотком',
+  C03: 'Уровень шума',
+  'C04.1': 'Удаление твёрдых отходов',
+  'C04.2': 'Удаление загрязнённого наполнителя',
+  'C04.3': 'Запись о замене наполнителя',
+};
+
+export type ReviewReport = {
+  criteria: ReviewResponse['criteria'];
+  strengths: string[];
+  improvements: string[];
+  unknowns: string[];
+  summary: string;
+};
+
+export function buildReviewReport(response: ReviewResponse): ReviewReport {
+  const report: ReviewReport = {
+    criteria: response.criteria,
+    strengths: [],
+    improvements: [],
+    unknowns: [],
+    summary: '',
+  };
+
+  for (const criterion of response.criteria) {
+    const entry = `${criterionLabels[criterion.criterion_id]} — ${criterion.explanation}`;
+    if (criterion.status === 'supported') report.strengths.push(entry);
+    else if (criterion.status === 'needs_improvement') report.improvements.push(entry);
+    else report.unknowns.push(entry);
+  }
+
+  const groups = [
+    report.strengths.length > 0 ? 'сильные стороны' : '',
+    report.improvements.length > 0 ? 'зоны для внимания' : '',
+    report.unknowns.length > 0 ? 'неизвестные данные' : '',
+  ].filter(Boolean);
+  report.summary = groups.length > 0
+    ? `По критериям собраны разделы: ${groups.join(', ')}. Отчёт не устанавливает освоение навыка.`
+    : 'Свидетельств для вывода нет. Отчёт не устанавливает освоение навыка.';
+  return report;
+}
 
 const evidenceByCriterion: Record<(typeof criterionIds)[number], readonly string[]> = {
   C01: ['E01'],
@@ -75,14 +115,6 @@ export function validateReviewResponse(input: unknown): ReviewValidation {
     issues.push(`criteria.missing:${missing.join(',')}`);
   }
 
-  for (const [key, values] of Object.entries({
-    strengths: parsed.data.strengths,
-    improvements: parsed.data.improvements,
-    unknowns: parsed.data.unknowns,
-  })) {
-    if (new Set(values).size !== values.length) issues.push(`${key}.duplicate`);
-  }
-
   return issues.length > 0
     ? { success: false, issues }
     : { success: true, data: parsed.data };
@@ -91,7 +123,7 @@ export function validateReviewResponse(input: unknown): ReviewValidation {
 export const reviewJsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['criteria', 'strengths', 'improvements', 'unknowns', 'summary'],
+  required: ['criteria'],
   properties: {
     criteria: {
       type: 'array',
@@ -109,9 +141,5 @@ export const reviewJsonSchema = {
         },
       },
     },
-    strengths: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 240 }, maxItems: 6 },
-    improvements: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 240 }, maxItems: 6 },
-    unknowns: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 240 }, maxItems: 6 },
-    summary: { type: 'string', minLength: 1, maxLength: 500 },
   },
 } as const;
