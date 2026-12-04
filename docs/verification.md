@@ -102,3 +102,17 @@ Only executed checks and observed results are recorded here.
 - `npm test`: PASS, 4 files / 26 tests.
 - `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
 - Limitation: visual and keyboard checks cover Chromium at the stated viewport sizes. They do not establish cross-browser behavior or formal accessibility conformance.
+
+## S7 — Acceptance from a clean source copy
+
+- Date: 2026-12-04.
+- Input: committed source at `9cf9f7f` exported with `git archive` into `/private/tmp/spasi-druga-s7-clean-9cf9f7f-20261204`; no working-tree files or local credentials were copied. Runtime: Node.js 24.22.2, npm 11.19.1, Chromium Headless Shell 159.0.8154.6.
+- `npm ci`: PASS, 54 packages installed from `package-lock.json`. npm printed its install-script approval warning for `esbuild@0.28.2` and `fsevents@2.3.3`; tests and build ran successfully without approving additional scripts.
+- `npm test`: PASS, 4 files / 26 tests.
+- `npm run test:engine`: PASS, 2 files / 19 tests.
+- `npm run test:review`: PASS, 3 files / 24 tests.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:storage`: PASS, 2/2 Chromium tests.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:e2e`: PASS, 8/8 Chromium tests, including the desktop/mobile layout and keyboard path.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
+- README launch check: `npm run dev` reached Vite 8.4.1 at `http://127.0.0.1:5173/`; `curl -fsS http://127.0.0.1:5173/` returned the Russian HTML shell.
+- Blocked acceptance cases: T13 real review and the model-evaluation portion of T14 remain unverified because S1a has no API credentials or budget. The tested educational example is not a substitute for those checks. No provider call was made.
