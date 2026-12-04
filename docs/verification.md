@@ -27,3 +27,16 @@ Only executed checks and observed results are recorded here.
 - `npm run spike:ai`: BLOCKED, exit code 2; `.env` absent, `GIGACHAT_AUTHORIZATION_KEY` and `GIGACHAT_SCOPE` missing, `apiCalls: 0`.
 - Not verified because of the missing local credentials: token authorization, accessible model list, image upload, multi-image generation, provider JSON-schema compatibility, usage, duration, and file deletion. No model or usage is claimed.
 - The CLI requires `GIGACHAT_ALLOW_BILLABLE_REQUESTS=true` before image upload/generation. No API budget was provided, so the live generation path was not enabled.
+
+## S1b — Local browser persistence
+
+- Date: 2026-12-04.
+- Input: synthetic session state and a synthetic PNG byte sequence; no personal or pet data.
+- Runtime: Node.js 24.22.2, npm 11.19.1, `@playwright/test` 1.65.2, Chromium Headless Shell 159.0.8154.6.
+- `npm ci`: PASS, 54 packages installed from the lockfile.
+- `npm test`: PASS, 2 files / 7 tests.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npx playwright install chromium --only-shell`: PARTIAL, Chromium Headless Shell downloaded; the subsequent FFmpeg download stalled and the command was interrupted (exit 130). The installed browser launched successfully in the check below.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:storage`: PASS, 2 tests in Chromium. Verified state and exact Blob bytes survive page reload, clear removes both stores, and a DataCloneError on a new session aborts the transaction, returns an explicit unsaved error, and retains the prior session and photo.
+- `npm audit --json`: PASS, 0 vulnerabilities across 124 dependencies.
+- Limitation: the storage module is implemented and browser-verified; the current app shell does not yet call it from user-facing flows.
