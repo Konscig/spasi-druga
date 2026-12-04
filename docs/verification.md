@@ -91,3 +91,14 @@ Only executed checks and observed results are recorded here.
 - `npm run build`: PASS, TypeScript and Vite 8.4.1 production build. An initial build caught a TypeScript error in the deliberately invalid-ID test fixture; the fixture was corrected and the build passed on rerun.
 - `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:e2e`: PASS, 7/7 Chromium tests. The initial sandboxed run could not bind `127.0.0.1:4173` (`EPERM`); rerun with local loopback access passed. Verified refusal across reload, sample sections and disclaimer, persisted sample report, and zero external requests for the educational path.
 - Limitation: no real GigaChat adapter is enabled or tested. `.env`, API credentials, and a billable-call budget are unavailable; authorization, provider schema behavior, network errors, usage, and deletion remain unverified. The interface does not silently fall back to the educational example.
+
+## S6 — Game interface and responsive review
+
+- Date: 2026-12-04.
+- Input: current Notion `plan.md` S6 fetched 2026-12-04; browser state built from synthetic engine events and test-only transition parameters.
+- The hero action now points to Q0, the active task, or final review according to route state. The route map shows passed/current/future stages; the result keeps skill status separate and does not award an achievement without an approved criterion. Mobile text sizing was increased for evidence, help text, review sections, and diary entries.
+- The first visual-test attempt failed in fixture setup while waiting for the transient empty-store status text. The fixture now clears IndexedDB transactionally and waits for Q0; the targeted visual test then passed 1/1.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers S6_SCREENSHOT_DIR=/private/tmp/spasi-druga-s6 npm run test:e2e -- --repeat-each=2`: PASS, 16/16 Chromium runs. Viewports were 1440×1000 and 390×844. Verified no horizontal overflow on the active task and final review, correct hero destinations, keyboard tab/Enter navigation to the final example, and final review rendering. Screenshots were visually inspected from `/private/tmp/spasi-druga-s6`; they are temporary and not in the repository.
+- `npm test`: PASS, 4 files / 26 tests.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
+- Limitation: visual and keyboard checks cover Chromium at the stated viewport sizes. They do not establish cross-browser behavior or formal accessibility conformance.

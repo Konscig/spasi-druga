@@ -497,6 +497,11 @@ export function App() {
     failed: 'Ошибка',
     declined: 'Передача отклонена',
   };
+  const heroLink = engineState?.routeStatus === 'active'
+    ? { href: '#active-task-title', label: 'Вернуться к заданию' }
+    : engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped')
+      ? { href: '#final-review-section', label: 'К итоговому ревью' }
+      : { href: '#q0', label: 'Продолжить знакомство' };
 
   if (storageStatus === 'incompatible') {
     return (
@@ -533,7 +538,7 @@ export function App() {
           <p className="hero-description">
             Посмотрите, как устроен один последовательный маршрут. Личные данные и фотографии остаются на этом устройстве.
           </p>
-          <a className="primary-button" href="#q0">Продолжить знакомство <span aria-hidden="true">→</span></a>
+          <a className="primary-button" href={heroLink.href}>{heroLink.label} <span aria-hidden="true">→</span></a>
           <p className="privacy-note"><span aria-hidden="true">⌑</span> Учебный сценарий · экспертная проверка не проведена</p>
         </div>
         <div className="hero-art" role="img" aria-label="Иллюстрация: кот рядом с уютным домиком">
@@ -844,7 +849,7 @@ export function App() {
       )}
 
       {engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
-        <section className="quest-card flow-card review-card" aria-labelledby="review-title" data-testid="final-review">
+        <section id="final-review-section" className="quest-card flow-card review-card" aria-labelledby="review-title" data-testid="final-review">
           <p className="eyebrow">ФИНАЛЬНЫЙ ЭТАП</p>
           <h2 id="review-title">Итоговое ревью</h2>
           <p className="quest-copy">Выберите, что показать. Отказ от внешней передачи не меняет маршрут или локальные данные.</p>

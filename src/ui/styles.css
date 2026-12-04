@@ -228,11 +228,26 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .review-sections li, .review-sections p { margin: 0; color: #707b71; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 
 @media (max-width: 700px) {
-  .status-strip, .privacy-panel { font-size: 9px; }
+  .status-strip, .privacy-panel { font-size: 10px; }
   .status-caption { display: none; }
-  .notice { font-size: 11px; }
+  .notice { font-size: 12px; }
   .flow-card { padding: 21px 18px 22px; }
   .choice-card { padding: 11px; }
+  .choice-card strong { font-size: 13px; }
+  .choice-card small, .field-hint, .draft-warning, .photo-preview figcaption { font-size: 12px; }
+  .section-label { font-size: 11px; }
+  .evidence-title-row strong { font-size: 12px; }
+  .evidence-count { font-size: 11px; }
+  .evidence-value, textarea { font-size: 13px; }
+  .journal-count { font-size: 11px; }
+  .journal-content time { font-size: 10px; }
+  .journal-content strong { font-size: 12px; }
+  .journal-content p, .journal-photo figcaption { font-size: 11px; }
+  .review-mode p, .review-choice p, .review-report { font-size: 12px; }
+  .review-sections h4 { font-size: 12px; }
+  .review-sections li, .review-sections p { font-size: 12px; }
+  .outcome-grid span { font-size: 11px; }
+  .outcome-grid strong { font-size: 13px; }
   .button-row .primary-button { margin-left: 0; flex: 1 1 100%; }
   .button-row .outline-button { flex: 1 1 auto; }
   .evidence-actions .text-button { margin-left: 0; }
