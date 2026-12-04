@@ -125,3 +125,13 @@ Only executed checks and observed results are recorded here.
 - A separate unauthenticated Node 24 request to `https://api.giga.chat/v1/models` failed TLS verification with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`. `curl` to the GigaChat API host and the Gosuslugi certificate portal also reported an untrusted issuer; requests to `developers.sber.ru` and `www.google.com` returned HTTP 200.
 - [Official GigaChat certificate guidance](https://developers.sber.ru/docs/ru/gigachat/certificates) says the Ministry of Digital Development root certificate is required and documents `NODE_EXTRA_CA_CERTS` for Node.js. TLS verification was not disabled.
 - Limitation: the real UI mode is not connected to an API adapter. Restarting Vite only serves the existing educational UI. Full multimodal smoke testing also remains gated by the false billable-request flag; no spending was authorized or incurred.
+
+## S1a follow-up — Authorized GigaChat smoke attempt
+
+- Date: 2026-12-04.
+- Input: local GigaChat credentials and model configuration (values omitted), two synthetic PNG fixtures, and the user's authorization for one smoke test. `GIGACHAT_ALLOW_BILLABLE_REQUESTS=true` was supplied only to this process; `.env` was not modified. `NODE_USE_SYSTEM_CA=1` enabled the macOS system certificate store while keeping TLS verification enabled.
+- `NODE_USE_SYSTEM_CA=1` unauthenticated GET to `https://api.giga.chat/v1/models`: FAIL, `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`.
+- `NODE_USE_SYSTEM_CA=1` unauthenticated GET to `https://ngw.devices.sberbank.ru:9443/api/v2/oauth`: FAIL, `SELF_SIGNED_CERT_IN_CHAIN`.
+- `NODE_USE_SYSTEM_CA=1 GIGACHAT_ALLOW_BILLABLE_REQUESTS=true npm run spike:ai`: FAIL at the first OAuth request; sanitized CLI result was `stage: unknown`, `errorCode: network_error`. No token or model list was received, no synthetic images were uploaded, and no generation or billable request was made.
+- [Official GigaChat certificate guidance](https://developers.sber.ru/docs/ru/gigachat/certificates) requires the Ministry of Digital Development root CA for the OAuth and API TLS connections and documents `NODE_EXTRA_CA_CERTS` for Node.js. The [official Sber certificate installation guide](https://developers.sber.ru/help/certificates/how-to) directs users to download certificates from Gosuslugi and warns that certificate names alone do not establish authenticity. No certificate was available locally, so no certificate was installed and no TLS checks were bypassed.
+- Limitation: a locally available root CA from the official Gosuslugi source is required before retrying the one-shot smoke test. The app UI remains educational-only; the repo has no live GigaChat app adapter.
