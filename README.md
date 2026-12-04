@@ -15,6 +15,7 @@ npm run dev
 
 ```sh
 npm test
+npm run test:engine
 npm run build
 npm run test:storage
 ```

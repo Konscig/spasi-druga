@@ -40,3 +40,15 @@ Only executed checks and observed results are recorded here.
 - `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:storage`: PASS, 2 tests in Chromium. Verified state and exact Blob bytes survive page reload, clear removes both stores, and a DataCloneError on a new session aborts the transaction, returns an explicit unsaved error, and retains the prior session and photo.
 - `npm audit --json`: PASS, 0 vulnerabilities across 124 dependencies.
 - Limitation: the storage module is implemented and browser-verified; the current app shell does not yet call it from user-facing flows.
+
+## S2 — Versioned quest and deterministic engine
+
+- Date: 2026-12-04.
+- Input: current Notion `logic.md` v0.4 and `plan.md` fetched 2026-12-04; `data/quest.json` version `0.4.0-educational`.
+- The fixture records the single L1–L4 order and candidate evidence kinds. Observation duration, repeat limit, and achievement criteria remain `null` pending expert review. Test-only engine parameters are injected in unit tests with an explicit non-product label.
+- `npm run test:engine`: PASS, 2 files / 15 tests. Covers schema/version checks, optional Q0 profile, applicability and safety stops, safe stop without evidence, injected-clock wait, unknown outcomes, same-stage repeat and test-only limit, and independent route/skill/review states.
+- `npm test`: PASS, 3 files / 20 tests.
+- `npm run build`: PASS, TypeScript and Vite 8.4.1 production build.
+- Initial `npm run test:e2e`: FAIL, one Playwright case lost its page execution context during `beforeEach` database reset. Test setup now resets IndexedDB directly before each case.
+- `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/spasi-druga-playwright-browsers npm run test:e2e -- --repeat-each=5`: PASS, 10/10 browser runs in Chromium Headless Shell 159.0.8154.6.
+- Limitation: S2 delivers the validated fixture and pure engine; the user-facing quest flow is still the next S3 step. The GigaChat K1 gate remains blocked by missing local credentials, so this engine work is educational and does not depend on real review.

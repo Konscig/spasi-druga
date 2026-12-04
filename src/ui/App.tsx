@@ -54,9 +54,9 @@ export function App() {
         <p className="quest-copy">Маршрут включает четыре учебных этапа. Их содержание ожидает экспертной проверки.</p>
         <ol className="stage-list" aria-label="Этапы квеста">
           {quest.stages.map((stage, index) => (
-            <li className={index === 0 ? 'stage active' : 'stage'} key={stage}>
+            <li className={index === 0 ? 'stage active' : 'stage'} key={stage.id}>
               <span className="stage-dot">{index === 0 ? '1' : ''}</span>
-              <span className="stage-name">{['Уютный уголок', 'Подходящий лоток', 'Первое знакомство', 'Закрепление'][index]}</span>
+              <span className="stage-name">{stage.title}</span>
               <span className="stage-state">{index === 0 ? 'Далее' : 'Впереди'}</span>
             </li>
           ))}

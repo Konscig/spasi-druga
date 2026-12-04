@@ -1,8 +1,36 @@
 {
   "schemaVersion": 1,
   "questId": "litter-friendship",
+  "version": "0.4.0-educational",
   "title": "Дружба с лотком",
   "contentStatus": "educational_draft",
   "expertApproved": false,
-  "stages": ["L1", "L2", "L3", "L4"]
+  "policyStatus": "pending_expert_review",
+  "rules": {
+    "observationDurationMs": null,
+    "repeatLimit": null,
+    "achievementCriteria": null
+  },
+  "stages": [
+    {
+      "id": "L1",
+      "title": "Уютный уголок",
+      "candidateEvidenceKinds": ["location_photo", "environment_checklist"]
+    },
+    {
+      "id": "L2",
+      "title": "Подходящий лоток",
+      "candidateEvidenceKinds": ["tray_photo", "measurements", "equipment_answers"]
+    },
+    {
+      "id": "L3",
+      "title": "Первое знакомство",
+      "candidateEvidenceKinds": ["use_mark", "observations"]
+    },
+    {
+      "id": "L4",
+      "title": "Закрепление",
+      "candidateEvidenceKinds": ["care_photo", "observations"]
+    }
+  ]
 }
