@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { JournalAlbum, type JournalAlbumEntry } from './JournalAlbum';
 import { quest, type StageId } from '../domain/quest';
 import {
   createInitialQuestState,
@@ -228,14 +230,12 @@ function buildJournalEntries(state: QuestEngineState, photos: StoredPhoto[]): Jo
   });
 }
 
-function formatJournalTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? 'Время неизвестно'
-    : new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
 export function App() {
+  const [demoSession, setDemoSession] = useState(() => window.sessionStorage.getItem('spasi-demo-session') === 'active');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [activeTab, setActiveTab] = useState<'home' | 'journal'>('home');
+  const [stepModalOpen, setStepModalOpen] = useState(false);
   const [engineState, setEngineState] = useState<QuestEngineState | null>(null);
   const [photos, setPhotos] = useState<StoredPhoto[]>([]);
   const [storageStatus, setStorageStatus] = useState<StorageStatus>('loading');
@@ -249,10 +249,52 @@ export function App() {
   const [editingApplicability, setEditingApplicability] = useState(false);
   const [evidenceDrafts, setEvidenceDrafts] = useState<Record<string, string>>({});
   const [resetting, setResetting] = useState(false);
+  const stepDialogRef = useRef<HTMLElement | null>(null);
+  const modalReturnFocusRef = useRef<HTMLElement | null>(null);
+  const reducedMotion = useReducedMotion();
   const stateRef = useRef<QuestEngineState | null>(null);
   const photosRef = useRef<StoredPhoto[]>([]);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const writeRevisionRef = useRef(0);
+
+  function enterDemo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!loginEmail.trim() || !loginPassword) return;
+    // DEMO AUTH PLACEHOLDER: this is only a tab-scoped flag; there is no account service.
+    window.sessionStorage.setItem('spasi-demo-session', 'active');
+    setLoginPassword('');
+    setDemoSession(true);
+  }
+
+  function leaveDemo() {
+    window.sessionStorage.removeItem('spasi-demo-session');
+    setLoginEmail('');
+    setLoginPassword('');
+    setDemoSession(false);
+    setActiveTab('home');
+    setStepModalOpen(false);
+  }
+
+  function openStepModal() {
+    modalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setActiveTab('home');
+    setStepModalOpen(true);
+  }
+
+  function closeStepModal() {
+    setStepModalOpen(false);
+    window.setTimeout(() => modalReturnFocusRef.current?.focus(), 0);
+  }
+
+  useEffect(() => {
+    if (!stepModalOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeStepModal();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    window.setTimeout(() => stepDialogRef.current?.focus(), 0);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [stepModalOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -344,6 +386,12 @@ export function App() {
       photosRef.current = nextPhotos;
       setEngineState(result.state);
       setPhotos(nextPhotos);
+      if (result.state.routeStatus === 'active' && result.state.currentStageId !== current.currentStageId) {
+        setActiveTab('home');
+        setStepModalOpen(true);
+      } else if (result.state.routeStatus !== 'active') {
+        setStepModalOpen(false);
+      }
       persistSnapshot(result.state, nextPhotos);
     }
     setActionMessage(result.reason ? resultMessages[result.reason] ?? 'Действие пока недоступно.' : '');
@@ -365,6 +413,8 @@ export function App() {
       setApplicabilityDraft('unknown');
       setSafetyDraft('unknown');
       setEvidenceDrafts({});
+      setActiveTab('home');
+      setStepModalOpen(false);
       setStorageStatus('ready');
       setStorageMessage('Локальные данные удалены.');
       setActionMessage('');
@@ -448,6 +498,7 @@ export function App() {
   }
 
   function showEducationalReview() {
+    // EDUCATIONAL AI PLACEHOLDER: records selection of the static fixture only; no provider request exists.
     const requested = dispatch({ type: 'REVIEW_REQUESTED', mode: 'educational_example' });
     if (requested?.state.reviewStatus !== 'pending') return;
     dispatch({ type: 'REVIEW_SUCCEEDED', mode: 'educational_example' });
@@ -467,6 +518,17 @@ export function App() {
     ? photos.filter((photo) => photo.stageId === currentStage.id)
     : [];
   const journalEntries = engineState ? buildJournalEntries(engineState, photos) : [];
+  const albumEntries: JournalAlbumEntry[] = journalEntries.map((entry) => {
+    const url = entry.photo ? photoUrls[entry.photo.id] : undefined;
+    return {
+      id: entry.id,
+      type: entry.type,
+      at: entry.at,
+      title: entry.title,
+      detail: entry.detail,
+      ...(url && entry.photo ? { photoUrl: url, photoName: entry.photo.fileName } : {}),
+    };
+  });
   const successfulReview = engineState
     ? [...engineState.events].reverse().find((event) => event.type === 'review_succeeded')
     : undefined;
@@ -497,11 +559,29 @@ export function App() {
     failed: 'Ошибка',
     declined: 'Передача отклонена',
   };
-  const heroLink = engineState?.routeStatus === 'active'
-    ? { href: '#active-task-title', label: 'Вернуться к заданию' }
-    : engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped')
-      ? { href: '#final-review-section', label: 'К итоговому ревью' }
-      : { href: '#q0', label: 'Продолжить знакомство' };
+  const mapNodes = [
+    {
+      id: 'Q0', title: 'Знакомство', summary: 'Короткая карточка профиля необязательна. Применимость и безопасность проверяются до задания.',
+      state: engineState?.routeStatus === 'not_started' && engineState.stopReason === null ? 'current' : engineState?.stopReason ? 'stopped' : 'passed',
+      action: engineState?.routeStatus === 'not_started' && engineState.stopReason === null
+        ? () => document.getElementById('q0')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' })
+        : undefined,
+      number: 0,
+    },
+    ...quest.stages.map((stage, index) => {
+      const current = engineState?.routeStatus === 'active' && engineState.currentStageId === stage.id;
+      const stopped = engineState?.routeStatus === 'stopped' && engineState.currentStageId === stage.id;
+      const passed = passedStageIds.has(stage.id);
+      return {
+        id: stage.id,
+        title: stage.title,
+        summary: stage.draftContent.rationale,
+        state: current ? 'current' : stopped ? 'stopped' : passed ? 'passed' : 'locked',
+        action: current ? openStepModal : undefined,
+        number: index + 1,
+      };
+    }),
+  ];
 
   if (storageStatus === 'incompatible') {
     return (
@@ -521,24 +601,98 @@ export function App() {
     );
   }
 
+  if (!demoSession) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <main className="landing-shell page-shell" id="top">
+          <header className="topbar landing-topbar">
+            <a className="brand" href="#top" aria-label="Спаси друга — на главную">
+              <span className="brand-mark" aria-hidden="true">✳</span><span>спаси друга</span>
+            </a>
+            <span className="prototype-pill">ДЕМО-ПРОТОТИП</span>
+          </header>
+
+          <section className="landing-hero" aria-labelledby="landing-title">
+            <div className="landing-copy">
+              <p className="eyebrow">МАЛЕНЬКИЕ ШАГИ · БОЛЬШАЯ ДРУЖБА</p>
+              <h1 id="landing-title">Квест начинается<br />с одного шага</h1>
+              <p className="hero-description">Карта маршрута, задания по шагам и дневник важных моментов — в одном месте.</p>
+              <div className="landing-map-preview" aria-label="Предпросмотр карты квеста">
+                <span className="landing-map-line" aria-hidden="true" />
+                <span className="preview-dot preview-dot-one">Q0</span>
+                <span className="preview-dot preview-dot-two">1</span>
+                <span className="preview-dot preview-dot-three">2</span>
+                <span className="preview-dot preview-dot-four">3</span>
+                <span className="preview-dot preview-dot-five">4</span>
+              </div>
+              <div className="landing-snippets" aria-label="Примеры записей дневника">
+                <motion.article
+                  className="drift-snippet drift-snippet-one"
+                  initial={false}
+                  animate={reducedMotion ? { y: 0, opacity: 0.92 } : { y: [0, -6, 0], opacity: [0.72, 1, 0.72] }}
+                  transition={reducedMotion ? { duration: 0 } : { duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+                ><small>ПРИМЕР ЗАПИСИ</small><strong>Костя и Бьянка завершили знакомство!</strong></motion.article>
+                <motion.article
+                  className="drift-snippet drift-snippet-two"
+                  initial={false}
+                  animate={reducedMotion ? { y: 0, opacity: 0.9 } : { y: [0, 5, 0], opacity: [0.8, 0.55, 0.8] }}
+                  transition={reducedMotion ? { duration: 0 } : { duration: 8, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
+                ><small>ПРИМЕР СТИКЕРА</small><strong>Первая попытка — лоток установлен</strong></motion.article>
+              </div>
+            </div>
+            <form className="demo-login-card" onSubmit={enterDemo} aria-labelledby="login-title">
+              <span className="login-sparkle" aria-hidden="true">✦</span>
+              <p className="eyebrow">ЛОКАЛЬНЫЙ РЕЖИМ</p>
+              <h2 id="login-title">Войти в демо</h2>
+              <p>Укажите любые тестовые данные. Они не отправляются на сервер, а пароль сразу забывается.</p>
+              <label>Электронная почта
+                <input type="email" autoComplete="off" required value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} placeholder="name@example.com" />
+              </label>
+              <label>Пароль для демонстрации
+                <input type="password" autoComplete="new-password" required value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} placeholder="Любой набор символов" />
+              </label>
+              <button className="primary-button full-button" type="submit">Открыть карту <span aria-hidden="true">→</span></button>
+              <small>Это не настоящая регистрация: учётной записи, облачной синхронизации и передачи данных нет.</small>
+            </form>
+          </section>
+
+          <div className="landing-disclaimer">Учебный сценарий · синтетические данные · ветеринарный протокол не подключён</div>
+        </main>
+      </MotionConfig>
+    );
+  }
+
   return (
-    <main className="page-shell" id="top">
+    <MotionConfig reducedMotion="user">
+    <main className="page-shell app-shell" id="top" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
       <header className="topbar">
         <a className="brand" href="#top" aria-label="Спаси друга — на главную">
           <span className="brand-mark" aria-hidden="true">✳</span>
           <span>спаси друга</span>
         </a>
-        <span className="profile-chip"><span aria-hidden="true">♡</span> {profileName}</span>
+        <div className="profile-actions">
+          <span className="profile-chip"><span aria-hidden="true">♡</span> {profileName}</span>
+          <button className="text-button logout-button" type="button" onClick={leaveDemo}>Выйти из демо</button>
+        </div>
       </header>
 
-      <section className="hero" aria-labelledby="welcome-title">
-        <div className="hero-copy">
-          <p className="eyebrow">УЧЕБНЫЙ ПРОТОТИП · БЕЗ РЕГИСТРАЦИИ</p>
+      <nav className="app-tabs" aria-label="Разделы приложения">
+        <button type="button" className={activeTab === 'home' ? 'app-tab is-active' : 'app-tab'} aria-current={activeTab === 'home' ? 'page' : undefined} onClick={() => setActiveTab('home')}>Главная</button>
+        <button type="button" className={activeTab === 'journal' ? 'app-tab is-active' : 'app-tab'} aria-current={activeTab === 'journal' ? 'page' : undefined} onClick={() => { setStepModalOpen(false); setActiveTab('journal'); }}>Дневник</button>
+      </nav>
+
+      <section className="app-welcome" aria-labelledby="welcome-title">
+        <div className="app-welcome-copy">
+          <p className="eyebrow">ОДИН МАРШРУТ · ШАГ ЗА ШАГОМ</p>
           <h1 id="welcome-title">Большая дружба<br />начинается с малого</h1>
-          <p className="hero-description">
-            Посмотрите, как устроен один последовательный маршрут. Личные данные и фотографии остаются на этом устройстве.
-          </p>
-          <a className="primary-button" href={heroLink.href}>{heroLink.label} <span aria-hidden="true">→</span></a>
+          <p className="hero-description">Проходите задания в своём темпе и сохраняйте маленькие победы в дневнике.</p>
+          {engineState?.routeStatus === 'active' && currentStage ? (
+            <button className="primary-button" type="button" onClick={openStepModal}>Открыть текущее задание <span aria-hidden="true">→</span></button>
+          ) : engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') ? (
+            <button className="primary-button" type="button" onClick={() => document.getElementById('final-review-section')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' })}>К итоговому ревью <span aria-hidden="true">→</span></button>
+          ) : (
+            <button className="primary-button" type="button" onClick={() => document.getElementById('q0')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' })}>Продолжить знакомство <span aria-hidden="true">→</span></button>
+          )}
           <p className="privacy-note"><span aria-hidden="true">⌑</span> Учебный сценарий · экспертная проверка не проведена</p>
         </div>
         <div className="hero-art" role="img" aria-label="Иллюстрация: кот рядом с уютным домиком">
@@ -555,10 +709,12 @@ export function App() {
         </div>
       </section>
 
-      <div className="status-strip" aria-live="polite">
-        <span className={`save-indicator save-${storageStatus}`} aria-hidden="true" />
-        <span>{storageStatusText[storageStatus]}</span>
-        <span className="storage-caption">Без аккаунта и синхронизации</span>
+      <div className="app-status-row">
+        <div className="status-strip" aria-live="polite">
+          <span className={`save-indicator save-${storageStatus}`} aria-hidden="true" />
+          <span>{storageStatusText[storageStatus]}</span>
+        </div>
+        <span className="storage-caption">Без облачной синхронизации</span>
       </div>
       {storageStatus === 'error' && (
         <div className="notice notice-error" role="alert">
@@ -569,7 +725,52 @@ export function App() {
 
       {actionMessage && <div className="notice" role="status">{actionMessage}</div>}
 
-      {engineState && engineState.routeStatus === 'not_started' && (
+      {activeTab === 'home' && engineState && (
+        <section className="quest-card map-card" aria-labelledby="map-title" data-testid="quest-map">
+          <div className="map-heading">
+            <div>
+              <p className="eyebrow">КАРТА ПУТИ</p>
+              <h2 id="map-title">{quest.title}</h2>
+              <p className="quest-copy">Один доступный маршрут · четыре последовательных шага</p>
+            </div>
+            <span className="quest-icon map-icon" aria-hidden="true">⌂</span>
+          </div>
+          <ol className="map-path" aria-label="Этапы квеста">
+            {mapNodes.map((node, index) => {
+              const statusLabel = node.state === 'current' ? 'Сейчас' : node.state === 'passed' ? 'Пройдено' : node.state === 'stopped' ? 'Остановлено' : 'Закрыто';
+              const marker = node.state === 'passed' ? '✓' : node.state === 'locked' ? '⌑' : node.id === 'Q0' ? 'Q0' : String(node.number ?? '');
+              const nodeBody = (
+                <>
+                  <span className="map-node-marker" aria-hidden="true">{marker}</span>
+                  <span className="map-node-detail">
+                    <strong>{node.title}</strong>
+                    <span>{node.summary}</span>
+                    <em>{statusLabel}</em>
+                  </span>
+                </>
+              );
+              return (
+                <li className={`map-node map-node-${node.state}`} key={node.id} style={{ '--map-index': index } as CSSProperties}>
+                  {node.action ? (
+                    <motion.button
+                      className="map-node-button"
+                      type="button"
+                      aria-label={node.id === 'Q0' ? 'Перейти к знакомству Q0' : `Открыть задание: ${node.title}`}
+                      onClick={node.action}
+                      animate={node.state === 'current' && !reducedMotion ? { opacity: [1, 0.82, 1] } : undefined}
+                      transition={node.state === 'current' && !reducedMotion ? { duration: 3.8, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
+                    >{nodeBody}</motion.button>
+                  ) : <div className="map-node-static" role="group" tabIndex={0} aria-label={`${node.title}. ${statusLabel}. ${node.summary}`}>{nodeBody}</div>}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="map-footnote">Будущие шаги откроются по порядку. Карта показывает статус, но сама не выбирает задания.</p>
+          <p className="ai-boundary-note">ИИ не выбирает задания и не меняет прогресс. В будущем он может появиться только в финальном ревью; сейчас реальных вызовов нет.</p>
+        </section>
+      )}
+
+      {activeTab === 'home' && engineState && engineState.routeStatus === 'not_started' && (
         <section className="quest-card flow-card" id="q0" aria-labelledby="q0-title">
           <div className="quest-heading">
             <div>
@@ -646,34 +847,37 @@ export function App() {
         </section>
       )}
 
-      {engineState && engineState.routeStatus === 'active' && (
+      {activeTab === 'home' && engineState && engineState.routeStatus === 'active' && (
         <>
-          <section className="quest-card flow-card route-card" aria-labelledby="route-title">
-            <div className="quest-heading">
-              <div>
-                <p className="eyebrow">ОДИН ДОСТУПНЫЙ КВЕСТ</p>
-                <h2 id="route-title">{quest.title}</h2>
+          {currentStage && stepModalOpen && (
+            <AnimatePresence initial={false}>
+            <motion.div
+              className="step-modal-backdrop"
+              initial={reducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.18 }}
+              onMouseDown={(event) => { if (event.target === event.currentTarget) closeStepModal(); }}
+            >
+            <motion.section
+              className="step-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="active-task-title"
+              tabIndex={-1}
+              ref={stepDialogRef}
+              data-testid="step-modal"
+              initial={reducedMotion ? false : { opacity: 0, y: 22, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.99 }}
+              transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 280, damping: 27 }}
+            >
+              <div className="step-dialog-toolbar">
+                <span>ШАГ {stageOrder.indexOf(currentStage.id) + 1} ИЗ 4</span>
+                <button className="dialog-close" type="button" aria-label="Закрыть задание" onClick={closeStepModal}>×</button>
               </div>
-              <span className="quest-icon" aria-hidden="true">⌂</span>
-            </div>
-            <p className="quest-copy">Версия {quest.version}. Будущие этапы показаны для ориентира и пока не являются доступными навыками.</p>
-            <ol className="stage-list" aria-label="Этапы квеста">
-              {quest.stages.map((stage, index) => {
-                const active = stage.id === engineState.currentStageId;
-                const passed = passedStageIds.has(stage.id);
-                return (
-                  <li className={active ? 'stage active' : passed ? 'stage passed' : 'stage'} key={stage.id}>
-                    <span className="stage-dot">{passed ? '✓' : active ? String(index + 1) : ''}</span>
-                    <span className="stage-name">{stage.title}</span>
-                    <span className="stage-state">{active ? 'Сейчас' : passed ? 'Пройдено' : 'Впереди'}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-
-          {currentStage && (
-            <section className="quest-card flow-card active-task" aria-labelledby="active-task-title">
+              <div className="step-dialog-scroll">
+              <section className="quest-card flow-card active-task" aria-labelledby="active-task-title">
               <div className="quest-heading">
                 <div>
                   <p className="eyebrow">{currentStage.id} · УЧЕБНЫЙ ЧЕРНОВИК</p>
@@ -719,7 +923,7 @@ export function App() {
                   <span className="evidence-count">{engineState.evidenceKinds.length} записано</span>
                 </div>
                 <div className="evidence-list">
-                  {currentStage.candidateEvidenceKinds.map((kind) => {
+                  {currentStage.candidateEvidenceKinds.map((kind, evidenceIndex) => {
                     const known = engineState.evidenceKinds.includes(kind);
                     const unknown = engineState.unknownEvidenceKinds.includes(kind);
                     const existingPhoto = currentStagePhotos.find((photo) => photo.evidenceKind === kind);
@@ -727,7 +931,14 @@ export function App() {
                     const needsText = textEvidenceKinds.has(kind);
                     const draftKey = `${currentStage.id}:${kind}`;
                     return (
-                              <div className="evidence-item" data-testid={`evidence-${kind}`} key={kind}>
+                              <motion.div
+                        className="evidence-item"
+                        data-testid={`evidence-${kind}`}
+                        key={kind}
+                        initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={reducedMotion ? { duration: 0 } : { delay: evidenceIndex * 0.055, duration: 0.22 }}
+                      >
                         <div className="evidence-title-row">
                           <strong>{evidenceLabels[kind]}</strong>
                           <span className={known ? 'evidence-status evidence-status-known' : unknown ? 'evidence-status' : 'evidence-status'}>
@@ -783,7 +994,7 @@ export function App() {
                             <button className="text-button" type="button" disabled={!canInteract || unknown} onClick={() => recordEvidence(currentStage.id, kind, 'Пока неизвестно', true)}>Пока неизвестно</button>
                           </div>
                         )}
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>
@@ -820,12 +1031,16 @@ export function App() {
                 <button className="danger-button" type="button" disabled={!canInteract} onClick={() => dispatch({ type: 'SAFETY_CHECKED', safety: 'risk_reported' })}>Нужна помощь — остановить</button>
               </div>
               <button className="text-button stop-link" type="button" disabled={!canInteract} onClick={() => dispatch({ type: 'STOP_REQUESTED' })}>Остановить маршрут</button>
-            </section>
+              </section>
+              </div>
+            </motion.section>
+            </motion.div>
+            </AnimatePresence>
           )}
         </>
       )}
 
-      {engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
+      {activeTab === 'home' && engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
         <section className="quest-card flow-card outcome-card" aria-labelledby="outcome-title">
           <p className="eyebrow">ИТОГ МАРШРУТА</p>
           <h2 id="outcome-title">{engineState.routeStatus === 'completed' ? 'Учебный маршрут завершён' : 'Маршрут остановлен'}</h2>
@@ -848,16 +1063,17 @@ export function App() {
         </section>
       )}
 
-      {engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
+      {activeTab === 'home' && engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
         <section id="final-review-section" className="quest-card flow-card review-card" aria-labelledby="review-title" data-testid="final-review">
           <p className="eyebrow">ФИНАЛЬНЫЙ ЭТАП</p>
           <h2 id="review-title">Итоговое ревью</h2>
           <p className="quest-copy">Выберите, что показать. Отказ от внешней передачи не меняет маршрут или локальные данные.</p>
 
+          {/* REAL AI PLACEHOLDER: no provider adapter, request, or fallback to a fabricated result exists. */}
           <div className="review-mode unavailable-review" data-testid="real-review-unavailable">
             <div>
-              <h3>Реальное ИИ-ревью недоступно</h3>
-              <p>Доступ к API не настроен и реальный вызов не проверен. Ничего из профиля, событий или фотографий не отправляется.</p>
+              <h3>Реальное ИИ-ревью не подключено</h3>
+              <p><strong>Реальное ИИ-ревью не подключено; данные не отправляются.</strong> Доступ к API не настроен, реальный вызов не проверен. В будущем, только после отдельного согласия, ревью могло бы рассмотреть накопленные фотографии и записи и собрать черновик сильных сторон, зон внимания и неизвестных. Оно не выбирает задания, не меняет прогресс, не присваивает достижение, не диагностирует и не назначает лечение.</p>
               <p className="field-hint">Внешняя передача может быть включена только после проверки API и отдельного согласия перед отправкой.</p>
             </div>
             <span className="status-pill">Не подключено</span>
@@ -869,6 +1085,7 @@ export function App() {
               <p>Показывает формат отчёта на синтетическом наборе критериев и свидетельств. Данные вашего маршрута и фотографии не используются.</p>
             </div>
             <div className="button-row">
+              {/* EDUCATIONAL AI PLACEHOLDER: opens a static synthetic example; it never calls a model. */}
               <button
                 className="primary-button"
                 type="button"
@@ -893,7 +1110,13 @@ export function App() {
           {engineState.reviewStatus === 'failed' && <p className="notice notice-warn" role="alert">Ревью завершилось ошибкой. Прогресс маршрута сохранён; можно выбрать учебный пример без передачи данных.</p>}
 
           {educationalReview && (
-            <article className="review-report" data-testid="educational-review-report">
+            <motion.article
+              className="review-report"
+              data-testid="educational-review-report"
+              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.24 }}
+            >
               <div className="review-report-heading">
                 <div>
                   <p className="eyebrow">{educationalReview.label}</p>
@@ -918,51 +1141,23 @@ export function App() {
                 </section>
               </div>
               <p className="field-hint">Статусы разделов получены из проверенных статусов критериев. Структурная проверка не доказывает истинность распознавания.</p>
-            </article>
+            </motion.article>
           )}
         </section>
       )}
 
-      {engineState && engineState.routeStatus === 'not_started' && engineState.stopReason === null && engineState.safety === 'risk_reported' && (
+      {activeTab === 'home' && engineState && engineState.routeStatus === 'not_started' && engineState.stopReason === null && engineState.safety === 'risk_reported' && (
         <section className="quest-card flow-card outcome-card" role="status">
           <h2>Маршрут не начат</h2>
           <p>Если питомцу может требоваться срочная помощь, остановите учебный сценарий и свяжитесь с ветеринарной клиникой.</p>
         </section>
       )}
 
-      {engineState && journalEntries.length > 0 && (
-        <section className="quest-card flow-card journal-card" aria-labelledby="journal-title" data-testid="journal">
-          <div className="quest-heading">
-            <div>
-              <p className="eyebrow">ЛОКАЛЬНАЯ ИСТОРИЯ</p>
-              <h2 id="journal-title">Дневник пути</h2>
-            </div>
-            <span className="journal-count">{journalEntries.length} записей</span>
-          </div>
-          <p className="quest-copy">История собирается автоматически из событий, попыток, наблюдений и фотографий.</p>
-          <ol className="journal-list">
-            {journalEntries.map((entry) => (
-              <li className="journal-entry" data-testid={`journal-entry-${entry.type}`} key={entry.id}>
-                <span className="journal-marker" aria-hidden="true" />
-                <div className="journal-content">
-                  <time dateTime={entry.at}>{formatJournalTime(entry.at)}</time>
-                  <strong>{entry.title}</strong>
-                  <p>{entry.detail}</p>
-                  {entry.photo && (
-                    <figure className="journal-photo">
-                      {photoUrls[entry.photo.id] && <img src={photoUrls[entry.photo.id]} alt={entry.photo.fileName} />}
-                      <figcaption>{entry.photo.fileName} · сохранено на этом устройстве</figcaption>
-                    </figure>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="field-hint">Дневник и фотографии хранятся только в этом браузере и удаляются кнопкой сброса.</p>
-        </section>
+      {activeTab === 'journal' && (
+        <JournalAlbum entries={albumEntries} />
       )}
 
-      {engineState && engineState.routeStatus !== 'not_started' && (
+      {activeTab === 'home' && engineState && engineState.routeStatus !== 'not_started' && (
         <section className="privacy-panel" aria-label="Информация о данных">
           <span>Версия сценария: {engineState.questVersion}</span>
           <span>Локальных событий: {engineState.events.length}</span>
@@ -975,5 +1170,6 @@ export function App() {
         <button className="text-button" type="button" onClick={resetLocalData} disabled={busy || resetting}>Удалить локальные данные</button>
       </footer>
     </main>
+    </MotionConfig>
   );
 }

@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
+  await page.getByLabel('Электронная почта').fill('storage@example.test');
+  await page.getByLabel('Пароль для демонстрации').fill('storage-password-only');
+  await page.getByRole('button', { name: /Открыть карту/ }).click();
   await expect(page.getByText(/Сохранено на этом устройстве|Данные появятся после первого ответа/)).toBeVisible();
   await page.evaluate(async () => {
     const { clearSnapshot } = await import('/src/storage/indexed-db.ts');
