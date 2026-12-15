@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction A — Живая тропа</title>
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<div class="proposal-grid">
+
+  <p class="proposal-caption">A · Живая тропа — Quest Map</p>
+  <section class="screen a-map" data-screen="a-map">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15" rx="5" ry="4"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="19" cy="10" r="2"/></svg></span>спаси друга</div>
+      <span class="pet-chip"><span class="dot"></span> Бьянка</span>
+    </header>
+    <div class="screen-body">
+      <div class="kicker">Маршрут · 2 из 5 отмечено</div>
+      <h1>Дружба с лотком</h1>
+      <p class="sub">Маленькие шаги, которые складываются в большую дружбу.</p>
+
+      <div class="map-stage" aria-label="Карта из пяти шагов">
+        <svg class="trail" viewBox="0 0 354 312" fill="none" aria-hidden="true">
+          <path d="M60 47 C105 17 130 48 170 87 C222 137 246 116 272 146 C306 184 246 226 191 224 C142 222 114 270 78 268" stroke="#C3D0C0" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 10"/>
+          <path d="M60 47 C105 17 130 48 170 87 C222 137 246 116 272 146" stroke="#597A61" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+
+        <div class="qnode passed" style="left:17%;top:15%">
+          <span class="node-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
+          <span class="node-label">Знакомство</span>
+        </div>
+        <div class="qnode passed" style="left:48%;top:28%">
+          <span class="node-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span>
+          <span class="node-label">Уютный уголок</span>
+        </div>
+        <div class="qnode active" style="left:77%;top:47%">
+          <span class="node-dot"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15" rx="5" ry="4"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="19" cy="10" r="2"/></svg></span>
+          <span class="node-label">Сейчас</span>
+        </div>
+        <div class="qnode locked" style="left:54%;top:72%">
+          <span class="node-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/></svg></span>
+          <span class="node-label">Шаг 3</span>
+        </div>
+        <div class="qnode locked" style="left:22%;top:86%">
+          <span class="node-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/></svg></span>
+          <span class="node-label">Шаг 4</span>
+        </div>
+      </div>
+
+      <div class="current-card">
+        <div class="row">
+          <span class="pill"><span class="dot" style="background:currentColor"></span> Сейчас</span>
+          <span class="step-count">Шаг 2 из 4</span>
+        </div>
+        <h2>Подходящий лоток</h2>
+        <p>Проверьте размер, вход и наполнитель. Только один небольшой шаг.</p>
+        <button class="primary-btn" type="button">Открыть задание <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+    <nav class="bottom-nav" aria-label="Разделы">
+      <span class="nav-item active"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c4-8 7 2 10-4s4-7 6-8"/><circle cx="5" cy="18" r="1.5"/><circle cx="19" cy="6" r="1.5"/></svg></span>Карта</span>
+      <span class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 017.5 3H19v16H7.5A2.5 2.5 0 005 21.5z"/><path d="M5 5.5v16"/><path d="M9 7h6M9 11h4"/></svg></span>Дневник</span>
+    </nav>
+  </section>
+
+  <p class="proposal-caption">A · Живая тропа — Step Screen</p>
+  <section class="screen a-step" data-screen="a-step">
+    <header class="topbar">
+      <div class="step-head">
+        <button class="icon-btn" type="button" aria-label="Назад"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div>
+          <div class="step-meta">Шаг 2 из 4</div>
+        </div>
+        <div class="step-progress" aria-hidden="true"><i class="done"></i><i class="now"></i><i></i><i></i></div>
+        <button class="stop-link" type="button">Стоп</button>
+      </div>
+    </header>
+    <div class="content">
+      <div>
+        <span class="draft-note">Учебный черновик · не ветеринарный протокол</span>
+        <h1>Подходящий лоток</h1>
+      </div>
+      <p class="lead">Проверьте размер, вход и наполнитель; учтите знакомый субстрат и предпочтения.</p>
+
+      <div class="info-card">
+        <div class="label">Зачем это в черновике</div>
+        <p>Черновик предлагает не применять принуждение и не менять условия резко.</p>
+      </div>
+
+      <div class="evidence-card">
+        <div class="evidence-head"><strong>Что зафиксировать</strong><span>0 из 3</span></div>
+        <div class="upload-slot">
+          <span class="upload-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 016.5 6h1.2l1-1.5h6.6l1 1.5h1.2A2.5 2.5 0 0120 8.5v8A2.5 2.5 0 0117.5 19h-11A2.5 2.5 0 014 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg></span>
+          <span><strong>Добавить фото</strong><small>Лоток целиком · JPG, PNG или WebP</small></span>
+        </div>
+        <div class="evidence-chips"><span>Замеры</span><span>Ответы об оборудовании</span><span>Пока неизвестно</span></div>
+      </div>
+
+      <div class="criterion">
+        <strong>Критерий</strong>
+        <p>Самопроверка готовности оборудования; точные параметры ожидают согласования.</p>
+      </div>
+    </div>
+    <div class="bottom-actions">
+      <button class="primary-btn" type="button">Продолжить учебный маршрут <span aria-hidden="true">→</span></button>
+      <div class="safety-line">Нужна помощь — остановить маршрут</div>
+    </div>
+  </section>
+
+  <p class="proposal-caption">A · Живая тропа — Progress Journal</p>
+  <section class="screen a-journal" data-screen="a-journal">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15" rx="5" ry="4"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="19" cy="10" r="2"/></svg></span>спаси друга</div>
+      <span class="pet-chip"><span class="dot"></span> Бьянка</span>
+    </header>
+    <div class="screen-body">
+      <div class="kicker">Дневник прогресса</div>
+      <h1>Ваш альбом</h1>
+      <p class="sub">Только значимые моменты, а не весь список событий.</p>
+
+      <div class="journal-stats">
+        <div class="stat"><strong>2</strong><span>вехи маршрута</span></div>
+        <div class="stat"><strong>Шаг 2</strong><span>сейчас в работе</span></div>
+      </div>
+
+      <article class="journal-card photo-card">
+        <div class="photo-thumb"><img src="../../../fixtures/litter-corner-clear.png" alt="Синтетическое фото уголка с лотком"></div>
+        <div>
+          <div class="meta"><span>Шаг 1 · пройдено</span><span>Сегодня</span></div>
+          <h2>Уютный уголок</h2>
+          <p>Место для лотка выбрано спокойно и без принуждения.</p>
+        </div>
+      </article>
+
+      <article class="journal-card">
+        <div class="meta"><span>Старт маршрута</span><span>Сегодня</span></div>
+        <h2>Знакомство</h2>
+        <p>Короткий профиль заполнен, проверка безопасности пройдена.</p>
+      </article>
+
+      <article class="journal-card chapter-card">
+        <div class="meta"><span class="tag">Сейчас</span><span>Шаг 2 из 4</span></div>
+        <h2>Подходящий лоток</h2>
+        <p>Фото и заметка появятся здесь после завершения шага.</p>
+      </article>
+    </div>
+    <nav class="bottom-nav" aria-label="Разделы">
+      <span class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c4-8 7 2 10-4s4-7 6-8"/><circle cx="5" cy="18" r="1.5"/><circle cx="19" cy="6" r="1.5"/></svg></span>Карта</span>
+      <span class="nav-item active"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 017.5 3H19v16H7.5A2.5 2.5 0 005 21.5z"/><path d="M5 5.5v16"/><path d="M9 7h6M9 11h4"/></svg></span>Дневник</span>
+    </nav>
+  </section>
+
+</div>
+</body>
+</html>

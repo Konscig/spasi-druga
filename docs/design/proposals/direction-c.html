@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction C — Спокойный помощник</title>
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<div class="proposal-grid">
+
+  <p class="proposal-caption">C · Спокойный помощник — Quest Map</p>
+  <section class="screen c c-map" data-screen="c-map">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15" rx="5" ry="4"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="19" cy="10" r="2"/></svg></span>спаси друга</div>
+      <span class="pet-chip"><span class="dot"></span> Бьянка</span>
+    </header>
+
+    <div class="c-content">
+      <div class="kicker c-kicker">Ваш маршрут</div>
+      <h1>Один спокойный шаг сейчас</h1>
+      <p class="sub">Остальное подождёт. Маршрут подскажет, что делать дальше.</p>
+
+      <div class="c-path" aria-label="Пройдено 2 из 5 шагов">
+        <div class="c-node done"><span class="c-dot">✓</span><span>Старт</span></div>
+        <span class="c-line"></span>
+        <div class="c-node done"><span class="c-dot">✓</span><span>Уголок</span></div>
+        <span class="c-line"></span>
+        <div class="c-node active"><span class="c-dot">2</span><span>Сейчас</span></div>
+        <span class="c-line"></span>
+        <div class="c-node locked"><span class="c-dot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/></svg></span><span>Шаг 3</span></div>
+        <span class="c-line"></span>
+        <div class="c-node locked"><span class="c-dot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 017 0v3"/></svg></span><span>Шаг 4</span></div>
+      </div>
+
+      <div class="c-current">
+        <span class="c-label"><span class="dot"></span> Сейчас · шаг 2 из 4</span>
+        <h2>Подходящий лоток</h2>
+        <p>Проверьте размер, вход и наполнитель; учтите знакомый субстрат и предпочтения.</p>
+        <button class="primary-btn" type="button">Открыть шаг <span aria-hidden="true">→</span></button>
+      </div>
+
+      <div class="c-note">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <span>Закрытые шаги не раскрывают содержание, пока вы не дойдёте до них.</span>
+      </div>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Разделы">
+      <span class="nav-item active"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c4-8 7 2 10-4s4-7 6-8"/><circle cx="5" cy="18" r="1.5"/><circle cx="19" cy="6" r="1.5"/></svg></span>Главная</span>
+      <span class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 017.5 3H19v16H7.5A2.5 2.5 0 005 21.5z"/><path d="M5 5.5v16"/><path d="M9 7h6M9 11h4"/></svg></span>Дневник</span>
+    </nav>
+  </section>
+
+  <p class="proposal-caption">C · Спокойный помощник — Step Screen</p>
+  <section class="screen c c-step" data-screen="c-step">
+    <header class="topbar">
+      <button class="icon-btn" type="button" aria-label="Назад"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <span class="c-step-meta">Шаг 2 из 4</span>
+      <button class="c-stop" type="button">Стоп</button>
+    </header>
+
+    <div class="c-body">
+      <div class="kicker c-kicker">L2 · Учебный черновик</div>
+      <h1>Подходящий лоток</h1>
+      <p class="c-lead">Проверьте размер, вход и наполнитель; учтите знакомый субстрат и предпочтения.</p>
+      <p class="c-why">Черновик предлагает не применять принуждение и не менять условия резко.</p>
+
+      <div class="c-evidence">
+        <div class="c-row"><strong>Что зафиксировать</strong><span>0 из 3</span></div>
+        <div class="c-upload">
+          <span class="c-upload-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 016.5 6h1.2l1-1.5h6.6l1 1.5h1.2A2.5 2.5 0 0120 8.5v8A2.5 2.5 0 0117.5 19h-11A2.5 2.5 0 014 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg></span>
+          <span><strong>Добавить фото</strong><small>Лоток целиком · JPG, PNG или WebP</small></span>
+        </div>
+        <div class="c-tags"><span>Замеры</span><span>Ответы об оборудовании</span><span>Пока неизвестно</span></div>
+      </div>
+
+      <div class="c-criterion">
+        <strong>Критерий</strong>
+        <p>Самопроверка готовности оборудования; точные параметры ожидают согласования.</p>
+      </div>
+    </div>
+
+    <div class="c-footer">
+      <button class="primary-btn" type="button">Продолжить <span aria-hidden="true">→</span></button>
+      <div class="safety-line">Нужна помощь — остановить маршрут</div>
+    </div>
+  </section>
+
+  <p class="proposal-caption">C · Спокойный помощник — Progress Journal</p>
+  <section class="screen c c-journal" data-screen="c-journal">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15" rx="5" ry="4"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="19" cy="10" r="2"/></svg></span>спаси друга</div>
+      <span class="pet-chip"><span class="dot"></span> Бьянка</span>
+    </header>
+
+    <div class="c-content">
+      <div class="kicker c-kicker">Дневник прогресса</div>
+      <h1>Ваш прогресс</h1>
+      <p class="sub">2 значимые вехи · сейчас в работе шаг 2</p>
+
+      <article class="c-feature">
+        <div class="c-photo">
+          <img src="../../../fixtures/litter-corner-clear.png" alt="Синтетическое фото уголка с лотком">
+          <div>
+            <h2>Уютный уголок</h2>
+            <p>Место для лотка выбрано спокойно и без принуждения.</p>
+            <div class="c-date">Шаг 1 · пройдено</div>
+          </div>
+        </div>
+      </article>
+
+      <div class="c-milestone">
+        <span class="c-check">✓</span>
+        <div><strong>Знакомство</strong><span>Пройдено · профиль и проверка безопасности</span></div>
+      </div>
+
+      <div class="c-now">
+        <span class="c-now-icon">2</span>
+        <div><strong>Сейчас · Подходящий лоток</strong><span>Фото и заметка появятся здесь после шага.</span></div>
+      </div>
+
+      <div class="c-note" style="margin-top:4px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <span>Повторы и загрузки не создают лишних карточек.</span>
+      </div>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Разделы">
+      <span class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c4-8 7 2 10-4s4-7 6-8"/><circle cx="5" cy="18" r="1.5"/><circle cx="19" cy="6" r="1.5"/></svg></span>Главная</span>
+      <span class="nav-item active"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 017.5 3H19v16H7.5V5.5z"/><path d="M5 5.5v16"/><path d="M9 7h6M9 11h4"/></svg></span>Дневник</span>
+    </nav>
+  </section>
+
+</div>
+</body>
+</html>
