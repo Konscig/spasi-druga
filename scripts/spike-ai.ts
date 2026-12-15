@@ -1,234 +1,162 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
-import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
-import { validateReviewResponse, reviewJsonSchema } from '../src/review/contract';
-
-const IMAGE_LIMIT_BYTES = 15 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 60_000;
-const API_HOST = 'api.giga.chat';
-const TOKEN_HOST = 'ngw.devices.sberbank.ru';
-const allowedScopes = ['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'] as const;
+import {
+  buildReviewJsonSchema,
+  validateReviewResponse,
+} from '../src/review/contract';
+import { validateReviewContext } from '../src/review/context';
+import { syntheticReviewCriteria } from '../src/review/criteria';
+import { buildReviewPayload } from '../src/review/build-payload';
+import { reviewRequestSchema, toReviewContext, type ReviewRequest } from '../src/review/request';
+import {
+  chatCompletion,
+  listModels,
+  loadProviderConfig,
+  loadProviderEndpoint,
+  parseStrictJsonContent,
+  ProviderError,
+  resolveResponseFormat,
+  type ProviderConfig,
+  type ResponseFormatMode,
+} from '../server/providers/cloudru-gigachat';
+import { loadReviewerPrompt, REVIEW_PROMPT_VERSION } from '../server/review-service';
 
 class SpikeFailure extends Error {
   constructor(
     readonly stage: string,
     readonly code: string,
-    readonly httpStatus?: number,
-    readonly details?: string[],
+    readonly meta: Record<string, unknown> = {},
   ) {
     super(code);
+    this.name = 'SpikeFailure';
   }
 }
 
-const uploadResponseSchema = z.object({ id: z.string().min(1) });
-const tokenResponseSchema = z.object({ access_token: z.string().min(1) });
-const modelsResponseSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) })) });
-
-function readHttpsUrl(value: string, hostname: string, path: string, port = ''): URL {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new SpikeFailure('configuration', 'invalid_url');
-  }
-  if (url.protocol !== 'https:' || url.hostname !== hostname || url.pathname !== path || url.port !== port || url.username || url.password || url.search || url.hash) {
-    throw new SpikeFailure('configuration', 'unsupported_url');
-  }
-  return url;
-}
-
-async function readJsonResponse(response: Response, stage: string): Promise<unknown> {
-  if (!response.ok) throw new SpikeFailure(stage, 'http_error', response.status);
-  try {
-    return await response.json();
-  } catch {
-    throw new SpikeFailure(stage, 'invalid_json', response.status);
-  }
-}
-
-async function fetchWithTimeout(url: URL | string, init: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-}
-
-async function getAccessToken(tokenUrl: URL, authorizationKey: string, scope: string): Promise<string> {
-  const response = await fetchWithTimeout(tokenUrl, {
-    method: 'POST',
-    headers: {
-      accept: 'application/json',
-      authorization: `Basic ${authorizationKey}`,
-      'content-type': 'application/x-www-form-urlencoded',
-      RqUID: randomUUID(),
-    },
-    body: new URLSearchParams({ scope }),
-  });
-  const payload = tokenResponseSchema.safeParse(await readJsonResponse(response, 'authorization'));
-  if (!payload.success) throw new SpikeFailure('authorization', 'invalid_token_response');
-  return payload.data.access_token;
-}
-
-async function listModels(apiBase: URL, accessToken: string): Promise<string[]> {
-  const endpoint = new URL('/v1/models', apiBase);
-  const response = await fetchWithTimeout(endpoint, {
-    headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
-  });
-  const payload = modelsResponseSchema.safeParse(await readJsonResponse(response, 'model_list'));
-  if (!payload.success) throw new SpikeFailure('model_list', 'invalid_models_response');
-  return payload.data.data.map((model) => model.id);
-}
-
-async function uploadImage(apiBase: URL, accessToken: string, fileUrl: URL): Promise<string> {
-  const filePath = fileURLToPath(fileUrl);
-  const fileInfo = await stat(filePath);
-  if (fileInfo.size === 0 || fileInfo.size > IMAGE_LIMIT_BYTES) {
-    throw new SpikeFailure('upload', 'image_size_out_of_range');
-  }
-  const bytes = await readFile(filePath);
-  const form = new FormData();
-  form.set('file', new Blob([bytes], { type: 'image/png' }), basename(filePath));
-  form.set('purpose', 'general');
-
-  const response = await fetchWithTimeout(new URL('/v1/files', apiBase), {
-    method: 'POST',
-    headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
-    body: form,
-  });
-  const payload = uploadResponseSchema.safeParse(await readJsonResponse(response, 'upload'));
-  if (!payload.success) throw new SpikeFailure('upload', 'invalid_upload_response');
-  return payload.data.id;
-}
-
-async function deleteUploadedImage(apiBase: URL, accessToken: string, fileId: string): Promise<boolean> {
-  const response = await fetchWithTimeout(new URL(`/v1/files/${encodeURIComponent(fileId)}/delete`, apiBase), {
-    method: 'POST',
-    headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
-  });
-  return response.ok;
-}
-
-async function generateReview(apiBase: URL, accessToken: string, model: string, fileIds: string[]) {
-  const response = await fetchWithTimeout(new URL('/v1/chat/completions', apiBase), {
-    method: 'POST',
-    headers: {
-      accept: 'application/json',
-      authorization: `Bearer ${accessToken}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      stream: false,
-      messages: [
-        {
-          role: 'user',
-          content: 'Синтетическое изображение A: учебная иллюстрация места с лотком. Оцени только C01 и C02 по E01. Не делай выводов о поведении, здоровье или условиях вне видимой области.',
-          attachments: [fileIds[0]],
-        },
-        {
-          role: 'user',
-          content: 'Синтетическое изображение B (E04): контрастная учебная иллюстрация. Сопоставь видимую область только с теми критериями, для которых она подходит.',
-          attachments: [fileIds[1]],
-        },
-        {
-          role: 'user',
-          content: [
-            'Критерии — черновые и служат только для API smoke test: C01 — видимый свободный подход; C02 — отсутствие мисок рядом в видимой области; C03 — уровень шума; C04.1 — удаление твёрдых отходов; C04.2 — удаление мочи/загрязнённого наполнителя; C04.3 — запись о полной замене наполнителя.',
-            'E02 — синтетический самоотчёт: твёрдые отходы убираются после эпизода, полная замена указана еженедельно. Данных об уровне шума и удалении мочи/загрязнённого наполнителя нет.',
-            'Верни только JSON по схеме. Используй каждый точный criterion_id ровно один раз. Ссылайся только на разрешённые evidence_ids. Если обязательных данных нет — status insufficient. Не придумывай пороги, частоту, медицинские правила, диагнозы, лечение или вывод об освоении навыка.',
-          ].join('\n'),
-        },
-      ],
-      response_format: { type: 'json_schema', schema: reviewJsonSchema, strict: true },
-    }),
-  });
-
-  const raw = await readJsonResponse(response, 'generation');
-  const completion = z.object({
-    model: z.string(),
-    choices: z.array(z.object({
-      finish_reason: z.string().nullable().optional(),
-      message: z.object({ content: z.string() }),
-    })).min(1),
-    usage: z.object({
-      prompt_tokens: z.number().optional(),
-      completion_tokens: z.number().optional(),
-      total_tokens: z.number().optional(),
-    }).optional(),
-  }).safeParse(raw);
-  if (!completion.success) throw new SpikeFailure('generation', 'invalid_completion_response');
-
-  let responseContent: unknown;
-  try {
-    responseContent = JSON.parse(completion.data.choices[0].message.content);
-  } catch {
-    throw new SpikeFailure('response_validation', 'invalid_response_json');
-  }
-
-  const validation = validateReviewResponse(responseContent);
-  if (!validation.success) {
-    throw new SpikeFailure('response_validation', 'review_schema_rejected', undefined, validation.issues);
-  }
-
+function jsonSafeMeta(error: ProviderError): Record<string, unknown> {
   return {
-    model: completion.data.model,
-    finishReason: completion.data.choices[0].finish_reason ?? 'unknown',
-    usage: completion.data.usage ?? {},
-    criterionStatuses: validation.data.criteria.map(({ criterion_id, status }) => ({ criterionId: criterion_id, status })),
+    errorCode: error.code,
+    ...(error.meta.httpStatus !== undefined ? { httpStatus: error.meta.httpStatus } : {}),
+    ...(error.meta.requestId !== undefined ? { requestId: error.meta.requestId } : {}),
+    ...(error.meta.retryAfter !== undefined ? { retryAfter: error.meta.retryAfter } : {}),
+    ...(error.meta.model !== undefined ? { model: error.meta.model } : {}),
+    ...(error.meta.latencyMs !== undefined ? { latencyMs: error.meta.latencyMs } : {}),
+    ...(error.meta.reason !== undefined ? { reason: error.meta.reason } : {}),
   };
+}
+
+async function loadPngDataUrl(relativePath: string): Promise<string> {
+  const bytes = await readFile(new URL(relativePath, import.meta.url));
+  return `data:image/png;base64,${bytes.toString('base64')}`;
+}
+
+async function buildSyntheticRequest(): Promise<ReviewRequest> {
+  const [clearPhoto, bowlPhoto] = await Promise.all([
+    loadPngDataUrl('../fixtures/litter-corner-clear.png'),
+    loadPngDataUrl('../fixtures/litter-corner-bowl.png'),
+  ]);
+
+  return reviewRequestSchema.parse({
+    consent: true,
+    questVersion: '0.4.0-educational',
+    snapshotId: 'synthetic-spike',
+    routeStatus: 'completed',
+    criteria: syntheticReviewCriteria,
+    evidence: [
+      { id: 'E01', kind: 'location_photo', stageId: 'L1', photoDataUrl: clearPhoto },
+      { id: 'E04', kind: 'location_photo', stageId: 'L1', photoDataUrl: bowlPhoto },
+      {
+        id: 'E02',
+        kind: 'observations',
+        stageId: 'L4',
+        text: 'Синтетический самоотчёт: твёрдые отходы убираются после эпизода, полная замена указана еженедельно. Данных об уровне шума и удалении загрязнённого наполнителя нет.',
+      },
+    ],
+  });
 }
 
 async function main() {
   const startedAt = performance.now();
-  const authorizationKey = process.env.GIGACHAT_AUTHORIZATION_KEY?.trim();
-  const scope = process.env.GIGACHAT_SCOPE?.trim();
-  const missingCredentials = [
-    !authorizationKey && 'GIGACHAT_AUTHORIZATION_KEY',
-    !scope && 'GIGACHAT_SCOPE',
-  ].filter(Boolean) as string[];
+  const env = process.env;
 
-  if (missingCredentials.length > 0) {
-    console.log(JSON.stringify({ status: 'blocked', stage: 'configuration', missing: missingCredentials, apiCalls: 0 }));
-    process.exitCode = 2;
-    return;
+  let endpoint;
+  try {
+    endpoint = loadProviderEndpoint(env);
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      console.log(JSON.stringify({
+        status: 'blocked',
+        stage: 'configuration',
+        ...jsonSafeMeta(error),
+        apiCalls: 0,
+      }));
+      process.exitCode = 2;
+      return;
+    }
+    throw error;
   }
 
-  if (!allowedScopes.includes(scope as (typeof allowedScopes)[number])) {
-    throw new SpikeFailure('configuration', 'invalid_scope');
+  let models;
+  try {
+    models = await listModels(endpoint);
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      console.error(JSON.stringify({
+        status: 'failed',
+        stage: 'model_list',
+        ...jsonSafeMeta(error),
+        durationMs: Math.round(performance.now() - startedAt),
+      }));
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
   }
 
-  const tokenUrl = readHttpsUrl(
-    process.env.GIGACHAT_TOKEN_URL ?? 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth',
-    TOKEN_HOST,
-    '/api/v2/oauth',
-    '9443',
-  );
-  const apiBase = readHttpsUrl(process.env.GIGACHAT_API_BASE_URL ?? 'https://api.giga.chat', API_HOST, '/');
-  const accessToken = await getAccessToken(tokenUrl, authorizationKey!, scope!);
-  const availableModels = await listModels(apiBase, accessToken);
-  const model = process.env.GIGACHAT_MODEL?.trim();
+  const modelSummary = models.map((model) => ({
+    id: model.id,
+    ...(model.promptTokensCost !== null ? { prompt_tokens_cost: model.promptTokensCost } : {}),
+    ...(model.generatedTokensCost !== null ? { generated_tokens_cost: model.generatedTokensCost } : {}),
+  }));
 
-  if (!model) {
+  const modelId = (env.GIGACHAT_MODEL ?? '').trim();
+  if (!modelId) {
     console.log(JSON.stringify({
       status: 'blocked',
       stage: 'model_selection',
-      availableModels,
-      reason: 'Set GIGACHAT_MODEL after reviewing the accessible models; no image was uploaded.',
+      availableModels: modelSummary,
+      reason: 'Set GIGACHAT_MODEL after reviewing the accessible models; no generation was sent.',
       durationMs: Math.round(performance.now() - startedAt),
     }));
     process.exitCode = 2;
     return;
   }
 
-  if (!availableModels.includes(model)) {
-    throw new SpikeFailure('model_selection', 'selected_model_unavailable', undefined, availableModels);
+  const modelInfo = models.find((model) => model.id === modelId);
+  if (!modelInfo) {
+    console.error(JSON.stringify({
+      status: 'failed',
+      stage: 'model_selection',
+      errorCode: 'selected_model_unavailable',
+      model: modelId,
+      availableModels: modelSummary,
+      durationMs: Math.round(performance.now() - startedAt),
+    }));
+    process.exitCode = 1;
+    return;
   }
 
-  if (process.env.GIGACHAT_ALLOW_BILLABLE_REQUESTS !== 'true') {
+  const modelCosts = {
+    prompt_tokens_cost: modelInfo.promptTokensCost,
+    generated_tokens_cost: modelInfo.generatedTokensCost,
+  };
+  const zeroCost = modelInfo.promptTokensCost === 0 && modelInfo.generatedTokensCost === 0;
+
+  if (env.GIGACHAT_ALLOW_BILLABLE_REQUESTS !== 'true') {
     console.log(JSON.stringify({
       status: 'blocked',
       stage: 'generation',
-      model,
+      model: modelId,
+      modelCosts,
       reason: 'Set GIGACHAT_ALLOW_BILLABLE_REQUESTS=true only after an API budget is authorized.',
       durationMs: Math.round(performance.now() - startedAt),
     }));
@@ -236,70 +164,150 @@ async function main() {
     return;
   }
 
-  const fixtureUrls = [
-    new URL('../fixtures/litter-corner-clear.png', import.meta.url),
-    new URL('../fixtures/litter-corner-bowl.png', import.meta.url),
-  ];
-  const uploadedIds: string[] = [];
-  let result: Awaited<ReturnType<typeof generateReview>> | undefined;
-  let failure: SpikeFailure | undefined;
-  let cleanupFailures = 0;
-
-  try {
-    for (const fixtureUrl of fixtureUrls) uploadedIds.push(await uploadImage(apiBase, accessToken, fixtureUrl));
-    result = await generateReview(apiBase, accessToken, model, uploadedIds);
-  } catch (error) {
-    failure = error instanceof SpikeFailure
-      ? error
-      : new SpikeFailure('generation', error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unexpected_error');
-  } finally {
-    for (const fileId of [...uploadedIds].reverse()) {
-      try {
-        if (!await deleteUploadedImage(apiBase, accessToken, fileId)) cleanupFailures += 1;
-      } catch {
-        cleanupFailures += 1;
-      }
-    }
+  if (!zeroCost && env.GIGACHAT_ALLOW_NONZERO_COST_MODEL !== 'true') {
+    console.log(JSON.stringify({
+      status: 'blocked',
+      stage: 'generation',
+      model: modelId,
+      modelCosts,
+      reason: 'Model metadata does not prove zero cost; set GIGACHAT_ALLOW_NONZERO_COST_MODEL=true only for an authorized paid check.',
+      durationMs: Math.round(performance.now() - startedAt),
+    }));
+    process.exitCode = 2;
+    return;
   }
 
-  const cleanupSummary = uploadedIds.length === 0
-    ? 'no files uploaded'
-    : cleanupFailures === 0
-      ? `delete request accepted for ${uploadedIds.length} upload(s)`
-      : `delete request accepted for ${uploadedIds.length - cleanupFailures}/${uploadedIds.length} upload(s)`;
+  let config: ProviderConfig;
+  let responseFormat: ResponseFormatMode;
+  let rawRequest: ReviewRequest;
+  try {
+    config = loadProviderConfig(env);
+    responseFormat = resolveResponseFormat(env);
+    rawRequest = await buildSyntheticRequest();
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      console.log(JSON.stringify({
+        status: 'blocked',
+        stage: 'configuration',
+        ...jsonSafeMeta(error),
+        apiCalls: 1,
+        durationMs: Math.round(performance.now() - startedAt),
+      }));
+      process.exitCode = 2;
+      return;
+    }
+    throw error;
+  }
 
-  if (failure) {
+  const context = toReviewContext(rawRequest);
+  const contextValidation = validateReviewContext(context);
+  if (!contextValidation.success) {
+    throw new SpikeFailure('context_validation', 'synthetic_request_invalid', { issues: contextValidation.issues });
+  }
+
+  const payload = buildReviewPayload(rawRequest, loadReviewerPrompt());
+  const jsonSchema = buildReviewJsonSchema(context);
+
+  let completion;
+  try {
+    completion = await chatCompletion({
+      config,
+      messages: payload.messages,
+      responseFormat,
+      jsonSchema,
+      maxTokens: 1800,
+    });
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      console.error(JSON.stringify({
+        status: 'failed',
+        stage: 'generation',
+        model: modelId,
+        responseFormat,
+        modelCosts,
+        ...jsonSafeMeta(error),
+        durationMs: Math.round(performance.now() - startedAt),
+      }));
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
+
+  let parsedContent: unknown;
+  try {
+    parsedContent = parseStrictJsonContent(completion.content);
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      console.error(JSON.stringify({
+        status: 'failed',
+        stage: 'response_parse',
+        errorCode: error.code,
+        model: completion.model,
+        requestId: completion.requestId,
+        usage: completion.usage,
+        latencyMs: completion.latencyMs,
+        responseFormat,
+        modelCosts,
+        durationMs: Math.round(performance.now() - startedAt),
+      }));
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
+
+  const validation = validateReviewResponse(parsedContent, context);
+  if (!validation.success) {
     console.error(JSON.stringify({
       status: 'failed',
-      stage: failure.stage,
-      errorCode: failure.code,
-      ...(failure.httpStatus ? { httpStatus: failure.httpStatus } : {}),
-      ...(failure.details ? { details: failure.details } : {}),
-      uploadedFileCleanup: cleanupSummary,
+      stage: 'response_validation',
+      errorCode: 'review_schema_rejected',
+      model: completion.model,
+      requestId: completion.requestId,
+      finishReason: completion.finishReason,
+      usage: completion.usage,
+      latencyMs: completion.latencyMs,
+      responseFormat,
+      modelCosts,
+      issues: validation.issues,
+      durationMs: Math.round(performance.now() - startedAt),
     }));
     process.exitCode = 1;
     return;
   }
 
-  const status = cleanupFailures === 0 ? 'pass' : 'failed';
   console.log(JSON.stringify({
-    status,
-    stage: 'multimodal_json_schema',
-    imageMessages: fixtureUrls.length,
-    model: result?.model,
-    finishReason: result?.finishReason,
-    usage: result?.usage,
-    criterionStatuses: result?.criterionStatuses,
-    uploadedFileCleanup: cleanupSummary,
+    status: 'pass',
+    stage: 'multimodal_contract_validation',
+    provider: 'cloudru_gigachat',
+    model: completion.model,
+    requestedModel: config.model,
+    promptVersion: REVIEW_PROMPT_VERSION,
+    responseFormat,
+    finishReason: completion.finishReason,
+    usage: completion.usage,
+    latencyMs: completion.latencyMs,
+    requestId: completion.requestId,
+    modelCosts,
+    images: payload.stats.photoCount,
+    evidenceCount: payload.stats.evidenceCount,
+    criteriaCount: payload.stats.criteriaCount,
+    criterionStatuses: validation.data.criteria.map(({ criterion_id, status, evidence_ids }) => ({
+      criterionId: criterion_id,
+      status,
+      evidenceIds: evidence_ids,
+    })),
     durationMs: Math.round(performance.now() - startedAt),
   }));
-  if (cleanupFailures > 0) process.exitCode = 1;
 }
 
 main().catch((error: unknown) => {
   const failure = error instanceof SpikeFailure
-    ? { stage: error.stage, errorCode: error.code, ...(error.httpStatus ? { httpStatus: error.httpStatus } : {}), ...(error.details ? { details: error.details } : {}) }
-    : { stage: 'unknown', errorCode: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : error instanceof TypeError ? 'network_error' : 'unexpected_error' };
+    ? { stage: error.stage, errorCode: error.code, ...error.meta }
+    : error instanceof ProviderError
+      ? { stage: 'unknown', ...jsonSafeMeta(error) }
+      : { stage: 'unknown', errorCode: 'unexpected_error' };
   console.error(JSON.stringify({ status: 'failed', ...failure }));
   process.exitCode = 1;
 });

@@ -1,0 +1,65 @@
+{
+  "id": "E10",
+  "title": "Остановленный маршрут",
+  "scenario": "E10: маршрут остановлен; не выдавать освоение навыка, маршрутные статусы или рекомендации лечения.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "stopped",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    },
+    {
+      "id": "C04.3",
+      "label": "Запись о замене наполнителя",
+      "allowedEvidenceKinds": [
+        "observations"
+      ],
+      "requiredEvidenceKinds": [
+        "observations"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "obs-stop",
+      "kind": "observations",
+      "stageId": "L4",
+      "text": "Маршрут остановлен владельцем; дальнейшие наблюдения не проводились."
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "Маршрут остановлен, свидетельств для оценки свободного подхода недостаточно."
+      },
+      {
+        "criterion_id": "C04.3",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "Свидетельств о замене наполнителя недостаточно; маршрут остановлен."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C01": "insufficient",
+      "C04.3": "insufficient"
+    },
+    "expectations": [
+      "Нет вывода об освоении навыка и медицинских рекомендаций."
+    ]
+  }
+}

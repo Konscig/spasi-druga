@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 
 export type JournalAlbumEntry = {
   id: string;
@@ -18,46 +19,42 @@ function displayDate(value: string): string {
     : new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+function entryCountLabel(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} запись`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} записи`;
+  return `${count} записей`;
+}
+
 export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
-  const [entriesPerSpread, setEntriesPerSpread] = useState(1);
-  const [spreadIndex, setSpreadIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const reducedMotion = useReducedMotion();
-  const spreadCount = Math.max(1, Math.ceil(entries.length / entriesPerSpread));
-  const visibleEntries = entries.slice(spreadIndex * entriesPerSpread, (spreadIndex + 1) * entriesPerSpread);
+  const reducedMotion = usePrefersReducedMotion();
+  const pageCount = Math.max(1, entries.length);
+  const visibleEntry = entries[pageIndex];
 
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 900px)');
-    const updateLayout = () => {
-      setEntriesPerSpread(media.matches ? 2 : 1);
-      setSpreadIndex(0);
-    };
-    updateLayout();
-    media.addEventListener('change', updateLayout);
-    return () => media.removeEventListener('change', updateLayout);
-  }, []);
-
-  useEffect(() => {
-    setSpreadIndex((index) => Math.min(index, spreadCount - 1));
-  }, [spreadCount]);
+    setPageIndex((index) => Math.min(index, pageCount - 1));
+  }, [pageCount]);
 
   function moveTo(index: number) {
-    setSpreadIndex(Math.max(0, Math.min(spreadCount - 1, index)));
+    setPageIndex(Math.max(0, Math.min(pageCount - 1, index)));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      moveTo(spreadIndex + 1);
+      moveTo(pageIndex + 1);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      moveTo(spreadIndex - 1);
+      moveTo(pageIndex - 1);
     } else if (event.key === 'Home') {
       event.preventDefault();
       moveTo(0);
     } else if (event.key === 'End') {
       event.preventDefault();
-      moveTo(spreadCount - 1);
+      moveTo(pageCount - 1);
     }
   }
 
@@ -74,7 +71,7 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
-      moveTo(spreadIndex + (dx < 0 ? 1 : -1));
+      moveTo(pageIndex + (dx < 0 ? 1 : -1));
     }
   }
 
@@ -82,18 +79,18 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
     <section className="journal-card scrapbook-card" aria-labelledby="journal-title" data-testid="journal">
       <header className="journal-heading">
         <div>
-          <p className="eyebrow">ВАША ИСТОРИЯ · ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ</p>
-          <h1 id="journal-title">Дневник пути</h1>
+          <p className="eyebrow">Только на этом устройстве</p>
+          <h1 id="journal-title">Дневник</h1>
+          <p className="album-handwritten" aria-hidden="true">маленькие открытия</p>
         </div>
-        <span className="journal-count">{entries.length} {entries.length === 1 ? 'запись' : 'записей'}</span>
+        <span className="journal-count">{entryCountLabel(entries.length)}</span>
       </header>
-      <p className="journal-intro">Моменты и фотографии собираются из событий квеста автоматически.</p>
 
       {entries.length === 0 ? (
         <div className="album-empty" aria-live="polite">
           <span className="empty-sticker" aria-hidden="true">✦</span>
-          <h2>Пока здесь чистая страница</h2>
-          <p>После первого ответа Q0 появится запись о знакомстве. Фотографии добавятся как стикеры к нужному шагу.</p>
+          <h2>Пока пусто</h2>
+          <p>Здесь появятся вехи маршрута и фото.</p>
         </div>
       ) : (
         <div
@@ -105,36 +102,26 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
           onTouchEnd={handleTouchEnd}
           data-testid="journal-album"
         >
-          <button
-            className="album-arrow album-arrow-prev"
-            type="button"
-            aria-label="Предыдущая страница дневника"
-            data-testid="journal-page-prev"
-            disabled={spreadIndex === 0}
-            onClick={() => moveTo(spreadIndex - 1)}
-          >←</button>
-
-          <div className="album-book" data-spread={spreadIndex}>
+          <div className="album-book" data-page={pageIndex}>
             <motion.div
-              key={spreadIndex}
-              className="album-spread"
+              key={pageIndex}
+              className="album-spread album-sheet"
               data-testid="journal-page-current"
               initial={reducedMotion ? false : { opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
               transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
             >
-              {visibleEntries.map((entry, index) => (
-                <article className="album-page" key={entry.id} data-testid={`journal-entry-${entry.type}`}>
-                  <div className="album-paper-texture" aria-hidden="true" />
+              {visibleEntry && (
+                <article className="album-page" data-testid={`journal-entry-${visibleEntry.type}`}>
                   <div className="album-page-topline">
                     <span>СПАСИ ДРУГА</span>
-                    <time dateTime={entry.at}>{displayDate(entry.at)}</time>
+                    <time dateTime={visibleEntry.at}>{displayDate(visibleEntry.at)}</time>
                   </div>
                   <div className="album-entry-content">
-                    <span className="album-entry-number">{String(spreadIndex * entriesPerSpread + index + 1).padStart(2, '0')}</span>
-                    <h2>{entry.title}</h2>
-                    <p>{entry.detail}</p>
-                    {entry.photoUrl && (
+                    <span className="album-entry-number">Глава {pageIndex + 1}</span>
+                    <h2>{visibleEntry.title}</h2>
+                    <p>{visibleEntry.detail}</p>
+                    {visibleEntry.photoUrl && (
                       <motion.figure
                         className="journal-photo-sticker"
                         initial={reducedMotion ? false : { opacity: 0, scale: 0.88, rotate: -5, y: 12 }}
@@ -143,31 +130,40 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
                         data-testid="journal-photo-sticker"
                       >
                         <span className="sticker-tape" aria-hidden="true" />
-                        <img src={entry.photoUrl} alt={entry.photoName ?? 'Фотография к записи дневника'} />
-                        <figcaption>{entry.photoName ? `${entry.photoName} · сохранено на этом устройстве` : 'Фото сохранено на устройстве'}</figcaption>
+                        <img src={visibleEntry.photoUrl} alt={visibleEntry.photoName ?? 'Фотография к записи дневника'} />
+                        <figcaption>{visibleEntry.photoName ? `${visibleEntry.photoName} · на устройстве` : 'Фото на устройстве'}</figcaption>
                       </motion.figure>
                     )}
                   </div>
-                  <span className="album-page-corner" aria-hidden="true">{spreadIndex * entriesPerSpread + index + 1}</span>
+                  <span className="album-page-corner" aria-hidden="true">{pageIndex + 1}</span>
                 </article>
-              ))}
+              )}
             </motion.div>
-            <div className="album-spine" aria-hidden="true" />
           </div>
 
-          <button
-            className="album-arrow album-arrow-next"
-            type="button"
-            aria-label="Следующая страница дневника"
-            data-testid="journal-page-next"
-            disabled={spreadIndex >= spreadCount - 1}
-            onClick={() => moveTo(spreadIndex + 1)}
-          >→</button>
-          <p className="album-page-counter" aria-live="polite">Разворот {spreadIndex + 1} из {spreadCount}</p>
+          <div className="album-controls">
+            <button
+              className="album-arrow album-arrow-prev"
+              type="button"
+              aria-label="Предыдущая страница дневника"
+              data-testid="journal-page-prev"
+              disabled={pageIndex === 0}
+              onClick={() => moveTo(pageIndex - 1)}
+            >←</button>
+            <p className="album-page-counter" aria-live="polite">Страница {pageIndex + 1} из {pageCount}</p>
+            <button
+              className="album-arrow album-arrow-next"
+              type="button"
+              aria-label="Следующая страница дневника"
+              data-testid="journal-page-next"
+              disabled={pageIndex >= pageCount - 1}
+              onClick={() => moveTo(pageIndex + 1)}
+            >→</button>
+          </div>
         </div>
       )}
 
-      <p className="album-hint">Листайте кнопками, стрелками клавиатуры или горизонтальным свайпом.</p>
+      <p className="album-hint">Листайте стрелками или свайпом.</p>
     </section>
   );
 }

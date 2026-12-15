@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { installAiMocks } from './helpers';
 
 test.beforeEach(async ({ page }) => {
+  await installAiMocks(page);
   await page.goto('/');
   await page.getByLabel('Электронная почта').fill('storage@example.test');
   await page.getByLabel('Пароль для демонстрации').fill('storage-password-only');
   await page.getByRole('button', { name: /Открыть карту/ }).click();
-  await expect(page.getByText(/Сохранено на этом устройстве|Данные появятся после первого ответа/)).toBeVisible();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
   await page.evaluate(async () => {
     const { clearSnapshot } = await import('/src/storage/indexed-db.ts');
     await clearSnapshot();

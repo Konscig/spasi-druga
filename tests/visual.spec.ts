@@ -1,117 +1,188 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import {
+  enterDemo,
+  expectNoHorizontalOverflow,
+  openJournal,
+  openStages,
+  seedScenario,
+  syntheticPhoto,
+} from './helpers';
 
-async function seedRoute(page: Page, complete: boolean) {
-  await page.goto('/');
-  if (await page.getByRole('heading', { name: 'Войти в демо' }).count()) {
-    await page.getByLabel('Электронная почта').fill('visual@example.test');
-    await page.getByLabel('Пароль для демонстрации').fill('visual-password-only');
-    await page.getByRole('button', { name: /Открыть карту/ }).click();
-  }
-  await page.evaluate(async () => {
-    const { clearSnapshot } = await import('/src/storage/indexed-db.ts');
-    await clearSnapshot();
-  });
+const screenshotDirectory = process.env.S9_SCREENSHOT_DIR;
+
+async function capture(page: Page, name: string) {
+  if (!screenshotDirectory) return;
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: resolve(screenshotDirectory, name), fullPage: true });
+}
+
+test('keeps map, stages, Q0, step, outcome and review within one viewport on desktop, mobile, 320 px and 200% zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await enterDemo(page);
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  const desktopFrame = await page.locator('.phone-frame').boundingBox();
+  expect(desktopFrame).not.toBeNull();
+  expect(Math.round(desktopFrame!.width)).toBe(390);
+  expect(Math.round(desktopFrame!.height)).toBe(844);
+  await capture(page, 's9-map-desktop.png');
+
+  await openStages(page);
+  await expect(page.getByText('Сначала пройдите Знакомство.')).toBeVisible();
+  await expect(page.locator('.map-node-locked button, .map-node-locked [tabindex], .map-node-locked a')).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'Назад к карте пути' }).click();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await expect(page.locator('#map-open-quest')).toBeFocused();
+
+  await seedScenario(page, 'active-l2');
   await page.reload();
   await expect(page.getByTestId('quest-map')).toBeVisible();
-  await page.evaluate(async (finishRoute) => {
-    const { quest } = await import('/src/domain/quest.ts');
-    const { createInitialQuestState, reduceQuest } = await import('/src/domain/engine.ts');
-    const { saveSnapshot } = await import('/src/storage/indexed-db.ts');
-    const parameters = {
-      source: 'test_only' as const,
-      label: 'TEST ONLY — not a product or veterinary rule' as const,
-      stageRules: {
-        L1: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
-        L2: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
-        L3: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
-        L4: { requiredEvidenceKinds: [], observation: { mode: 'none' as const } },
-      },
-    };
-    let now = Date.now();
-    let state = createInitialQuestState(quest);
-    state = reduceQuest(state, {
-      type: 'INTAKE_ANSWERED', applicability: 'applicable', safety: 'clear',
-    }, quest, now++, parameters).state;
-    const stageCount = finishRoute ? quest.stages.length : 1;
-    for (const stage of quest.stages.slice(0, stageCount)) {
-      state = reduceQuest(state, { type: 'ACTION_RECORDED', stageId: stage.id }, quest, now++, parameters).state;
-      state = reduceQuest(state, { type: 'CHECK_PREPARED', stageId: stage.id }, quest, now++, parameters).state;
-      state = reduceQuest(state, {
-        type: 'ASSESSMENT_RECORDED', stageId: stage.id, result: 'passed',
-      }, quest, now++, parameters).state;
-    }
-    await saveSnapshot({
-      id: 'current',
-      questVersion: quest.version,
-      updatedAt: new Date(now).toISOString(),
-      state,
-    }, []);
-  }, complete);
+  await openStages(page);
+  const lockedStages = page.getByTestId('quest-stages').locator('.map-node-locked');
+  await expect(lockedStages).toHaveCount(2);
+  await expect(lockedStages.locator('button')).toHaveCount(0);
+  const beforeHover = await lockedStages.first().innerText();
+  await lockedStages.first().hover();
+  expect(await lockedStages.first().innerText()).toBe(beforeHover);
+  await expect(lockedStages.first()).not.toContainText('Первое знакомство');
+  await expect(lockedStages.first()).not.toContainText('Закрепление');
+  await page.locator('#stage-open-step').click();
+  const modal = page.getByTestId('step-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-step-view', 'action');
+  await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
+
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 195, height: 422 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expectNoHorizontalOverflow(page);
+    await expect(modal).toBeVisible();
+    const stop = modal.getByRole('button', { name: 'Нужна помощь — остановить маршрут', exact: true });
+    await expect(stop).toBeVisible();
+    const stopBox = await stop.boundingBox();
+    expect(stopBox).not.toBeNull();
+    expect(stopBox!.x).toBeGreaterThanOrEqual(0);
+    expect(stopBox!.x + stopBox!.width).toBeLessThanOrEqual(viewport.width);
+    expect(stopBox!.y).toBeGreaterThanOrEqual(0);
+    expect(stopBox!.y + stopBox!.height).toBeLessThanOrEqual(viewport.height);
+    const phoneFrame = await page.locator('.phone-frame').boundingBox();
+    expect(phoneFrame).not.toBeNull();
+    expect(phoneFrame!.width).toBeLessThanOrEqual(viewport.width);
+    expect(phoneFrame!.height).toBeLessThanOrEqual(viewport.height);
+    if (viewport.width === 1440) await capture(page, 's9-step-desktop.png');
+    if (viewport.width === 390) await capture(page, 's9-step-mobile.png');
+    if (viewport.width === 320) await capture(page, 's9-step-320.png');
+    if (viewport.width === 195) await capture(page, 's9-step-195.png');
+  }
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+  await expect(page.locator('#stage-open-step')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await expect(page.locator('#map-open-quest')).toBeFocused();
+
+  await seedScenario(page, 'completed-full');
   await page.reload();
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const { width, scrollWidth } = await page.evaluate(() => ({
-    width: document.documentElement.clientWidth,
-    scrollWidth: document.documentElement.scrollWidth,
-  }));
-  expect(scrollWidth).toBeLessThanOrEqual(width);
-}
-
-test('keeps the route map, final review, and keyboard path usable on desktop and mobile', async ({ page }) => {
-  const screenshotDirectory = process.env.S6_SCREENSHOT_DIR;
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await seedRoute(page, false);
-  await page.getByRole('button', { name: 'Открыть текущее задание' }).click();
-  await expect(page.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Открыть текущее задание' })).toBeVisible();
-  await expect(page.getByTestId('step-modal')).toBeVisible();
-  await page.getByRole('button', { name: 'Закрыть задание' }).click();
-  const passedNode = page.locator('.map-node-passed').first();
-  await passedNode.hover();
-  await expect(passedNode.locator('.map-node-detail')).toContainText('Пройдено');
-  const lockedNode = page.locator('.map-node-locked').first();
-  await expect(lockedNode.locator('button')).toHaveCount(0);
-  await lockedNode.hover();
-  await expect(lockedNode.locator('.map-node-detail')).toBeVisible();
-  const lockedDescription = lockedNode.locator('.map-node-static');
-  await lockedDescription.focus();
-  await expect(lockedDescription).toBeFocused();
-  await expect(lockedNode.locator('.map-node-detail')).toBeVisible();
-  await page.getByRole('button', { name: 'Открыть задание: Подходящий лоток' }).click();
-  await expect(page.getByTestId('step-modal')).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  if (screenshotDirectory) {
-    await page.screenshot({ path: resolve(screenshotDirectory, 's6-active-desktop.png'), fullPage: true });
-  }
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectNoHorizontalOverflow(page);
-  if (screenshotDirectory) {
-    await page.screenshot({ path: resolve(screenshotDirectory, 's6-active-mobile.png'), fullPage: true });
-  }
-
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await seedRoute(page, true);
-  await expect(page.getByTestId('final-review')).toBeVisible();
-  const reviewButton = page.getByRole('button', { name: 'К итоговому ревью' });
-  await reviewButton.focus();
-  await expect(reviewButton).toBeFocused();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await openStages(page);
+  const outcomeButton = page.getByRole('button', { name: /Итог маршрута/ });
+  await outcomeButton.focus();
+  await expect(outcomeButton).toBeFocused();
   await page.keyboard.press('Enter');
-  const sampleButton = page.getByTestId('final-review').getByRole('button', { name: 'Посмотреть учебный пример' });
+  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
+  await expect(page.locator('#open-review-button')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const review = page.getByTestId('final-review');
+  await expect(review).toBeVisible();
+  await expect(review).toBeFocused();
+  const sampleButton = review.getByRole('button', { name: 'Посмотреть учебный пример' });
   await sampleButton.focus();
   await expect(sampleButton).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('educational-review-report')).toBeVisible();
+  const report = review.getByTestId('educational-review-report');
+  await expect(report).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Сильные стороны' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Зоны для внимания' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Неизвестные данные' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  if (screenshotDirectory) {
-    await page.screenshot({ path: resolve(screenshotDirectory, 's6-final-desktop.png'), fullPage: true });
+  await capture(page, 's9-review-desktop.png');
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 195, height: 422 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expectNoHorizontalOverflow(page);
+    await expect(review).toBeVisible();
+    await expect(report).toBeVisible();
+    if (viewport.width === 390) await capture(page, 's9-review-mobile.png');
+    if (viewport.width === 320) await capture(page, 's9-review-320.png');
+    if (viewport.width === 195) await capture(page, 's9-review-195.png');
   }
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.keyboard.press('Escape');
+  await expect(review).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
+  await expect(page.locator('#open-review-button')).toBeFocused();
+  await openJournal(page);
+  const currentPage = page.getByTestId('journal-page-current');
+  await expect(currentPage.locator('[data-testid^="journal-entry-"]')).toHaveCount(1);
+  await expect(page.locator('.album-page-counter')).toContainText('из 6');
   await expectNoHorizontalOverflow(page);
-  if (screenshotDirectory) {
-    await page.screenshot({ path: resolve(screenshotDirectory, 's6-final-mobile.png'), fullPage: true });
+  await capture(page, 's9-journal-desktop.png');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(currentPage.locator('[data-testid^="journal-entry-"]')).toHaveCount(1);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, 's9-journal-mobile.png');
+});
+
+test('Q0 screen respects single viewport and focus return on mobile, 320 px and 200% zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterDemo(page);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 195, height: 422 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#map-open-q0').click();
+    const q0 = page.getByTestId('q0-screen');
+    await expect(q0).toBeVisible();
+    await expect(q0.getByRole('heading', { name: 'Перед началом' })).toBeVisible();
+    await expect(q0.locator('fieldset')).toHaveCount(1);
+    await expectNoHorizontalOverflow(page);
+    if (viewport.width === 320) await capture(page, 's9-q0-320.png');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('quest-map')).toBeVisible();
+    await expect(page.locator('#map-open-q0')).toBeFocused();
   }
+});
+
+test('active step and photo upload remain within mobile viewport without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterDemo(page);
+  await page.locator('#map-open-q0').click();
+  await page.getByRole('radio', { name: /Профилактическое знакомство или ситуацию уже оценил ветеринар/ }).check();
+  await page.getByRole('button', { name: /^Продолжить/ }).click();
+  await page.getByRole('radio', { name: /Сейчас нет такой причины/ }).check();
+  await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
+  const modal = page.getByTestId('step-modal');
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button', { name: 'Отметить действие' }).click();
+  await expect(modal.locator('[data-testid="evidence-location_photo"]')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await modal.locator('input[type="file"]').setInputFiles(syntheticPhoto);
+  await expect(modal.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expect(modal.getByRole('button', { name: 'Нужна помощь — остановить маршрут', exact: true })).toBeVisible();
 });

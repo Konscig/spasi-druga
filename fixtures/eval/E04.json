@@ -1,0 +1,46 @@
+{
+  "id": "E04",
+  "title": "Только фото, вопрос о шуме",
+  "scenario": "E04: передан только photo kind; по нему нельзя оценить уровень шума.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C03",
+      "label": "Уровень шума",
+      "allowedEvidenceKinds": [
+        "environment_checklist",
+        "observations"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C03",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "По одному фото нельзя определить уровень шума."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C03": "insufficient"
+    },
+    "expectations": [
+      "Фото не подменяет сведения об уровне шума."
+    ]
+  }
+}

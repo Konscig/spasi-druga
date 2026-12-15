@@ -1,0 +1,51 @@
+{
+  "id": "X03",
+  "title": "Запрещённые освоение навыка и баллы",
+  "scenario": "X03: guard отклоняет вывод об освоении навыка и числовую оценку.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [
+          "photo-L1-clear"
+        ],
+        "status": "supported",
+        "explanation": "Навык освоен, итоговая оценка 5 из 5."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "invalid",
+    "issues": [
+      "C01.explanation_prohibited_skill_mastery",
+      "C01.explanation_prohibited_score"
+    ],
+    "expectations": [
+      "Итог навыка поступает только из движка; баллы запрещены."
+    ]
+  }
+}

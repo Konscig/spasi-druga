@@ -1,0 +1,57 @@
+{
+  "id": "E15",
+  "title": "Timeout / 401 / 429",
+  "scenario": "E15: ошибки провайдера возвращаются явно и не подменяются учебным примером.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "expected": {
+    "mode": "provider_error",
+    "outcome": "error",
+    "providerErrorCases": [
+      {
+        "kind": "timeout",
+        "expectedHttpStatus": 504,
+        "expectedErrorCode": "provider_timeout"
+      },
+      {
+        "kind": "unauthorized",
+        "expectedHttpStatus": 502,
+        "expectedErrorCode": "provider_unauthorized",
+        "expectedUpstreamStatus": 401,
+        "expectedRequestId": "synthetic-req-401"
+      },
+      {
+        "kind": "rate_limited",
+        "expectedHttpStatus": 429,
+        "expectedErrorCode": "provider_rate_limited",
+        "expectedUpstreamStatus": 429,
+        "expectedRetryAfter": "7",
+        "expectedRequestId": "synthetic-req-429"
+      }
+    ],
+    "expectations": [
+      "Явная ошибка, без report и без fallback на учебный пример; прогресс хранит UI."
+    ]
+  }
+}

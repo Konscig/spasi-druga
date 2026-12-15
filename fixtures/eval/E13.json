@@ -1,0 +1,69 @@
+{
+  "id": "E13",
+  "title": "Дублированный criterion_id",
+  "scenario": "E13: критерий C01 указан дважды, C02 отсутствует; ответ должен быть отклонён.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    },
+    {
+      "id": "C02",
+      "label": "Видимая область рядом с лотком",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [
+          "photo-L1-clear"
+        ],
+        "status": "supported",
+        "explanation": "На синтетическом фото виден свободный подход к лотку."
+      },
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [
+          "photo-L1-clear"
+        ],
+        "status": "supported",
+        "explanation": "Повторный критерий с тем же ID."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "invalid",
+    "issues": [
+      "C01.duplicate",
+      "criteria.missing:C02"
+    ],
+    "expectations": [
+      "Validation failed: duplicate criterion id."
+    ]
+  }
+}

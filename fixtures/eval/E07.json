@@ -1,0 +1,56 @@
+{
+  "id": "E07",
+  "title": "Нет свидетельств",
+  "scenario": "E07: контекст без свидетельств; все критерии insufficient.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    },
+    {
+      "id": "C03",
+      "label": "Уровень шума",
+      "allowedEvidenceKinds": [
+        "environment_checklist",
+        "observations"
+      ]
+    }
+  ],
+  "evidence": [],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "Фото для оценки свободного подхода не передано."
+      },
+      {
+        "criterion_id": "C03",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "Сведений об уровне шума нет."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C01": "insufficient",
+      "C03": "insufficient"
+    },
+    "expectations": [
+      "Без свидетельств допустим только статус insufficient."
+    ]
+  }
+}

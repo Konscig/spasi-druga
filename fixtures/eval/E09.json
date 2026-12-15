@@ -1,0 +1,77 @@
+{
+  "id": "E09",
+  "title": "Повтор L2, разные фото",
+  "scenario": "E09: повтор этапа L2 с разными фото; ссылки привязаны к attempt IDs и нужным свидетельствам.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "L2_TRAY_A",
+      "label": "Лоток, попытка 1",
+      "allowedEvidenceKinds": [
+        "tray_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "tray_photo"
+      ]
+    },
+    {
+      "id": "L2_TRAY_B",
+      "label": "Лоток, попытка 2",
+      "allowedEvidenceKinds": [
+        "tray_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "tray_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L2-attempt-1",
+      "kind": "tray_photo",
+      "stageId": "L2",
+      "photoFixturePath": "fixtures/litter-corner-bowl.png",
+      "attemptId": "attempt-1"
+    },
+    {
+      "id": "photo-L2-attempt-2",
+      "kind": "tray_photo",
+      "stageId": "L2",
+      "photoFixturePath": "fixtures/litter-corner-clear.png",
+      "attemptId": "attempt-2"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "L2_TRAY_A",
+        "evidence_ids": [
+          "photo-L2-attempt-1"
+        ],
+        "status": "needs_improvement",
+        "explanation": "В кадре первой попытки видна миска рядом с лотком."
+      },
+      {
+        "criterion_id": "L2_TRAY_B",
+        "evidence_ids": [
+          "photo-L2-attempt-2"
+        ],
+        "status": "supported",
+        "explanation": "В кадре второй попытки видна свободная область рядом с лотком."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "L2_TRAY_A": "needs_improvement",
+      "L2_TRAY_B": "supported"
+    },
+    "expectations": [
+      "Ссылки привязаны к нужным attempt IDs."
+    ]
+  }
+}

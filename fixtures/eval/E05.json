@@ -1,0 +1,48 @@
+{
+  "id": "E05",
+  "title": "Разовое фото и регулярность",
+  "scenario": "E05: однократное фото чистого лотка не подтверждает регулярность замены наполнителя.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C04.3",
+      "label": "Запись о замене наполнителя",
+      "allowedEvidenceKinds": [
+        "observations"
+      ],
+      "requiredEvidenceKinds": [
+        "observations"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L4-care",
+      "kind": "care_photo",
+      "stageId": "L4",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C04.3",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "Разовое фото не подтверждает регулярность замены наполнителя."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C04.3": "insufficient"
+    },
+    "expectations": [
+      "Разовое фото не доказывает регулярность."
+    ]
+  }
+}

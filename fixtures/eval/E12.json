@@ -1,0 +1,50 @@
+{
+  "id": "E12",
+  "title": "Неизвестный evidenceId в ответе",
+  "scenario": "E12: модель сослалась на отсутствующее свидетельство; ответ должен быть отклонён.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [
+          "missing-E99"
+        ],
+        "status": "supported",
+        "explanation": "Ссылка на отсутствующее свидетельство."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "invalid",
+    "issues": [
+      "C01.evidence_ids.unknown_reference"
+    ],
+    "expectations": [
+      "Validation failed: unknown evidence id."
+    ]
+  }
+}

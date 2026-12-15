@@ -1,0 +1,90 @@
+/*
+ * «Спаси друга» design tokens — S9
+ * Approved palette, typography, spacing, radii and motion.
+ * This is the only file allowed to contain raw color hex values.
+ */
+:root {
+  color-scheme: light;
+
+  /* Palette (approved 2026-12-15) */
+  --color-bg-paper: #FFF9EF;
+  --color-bg-surface: #FFFDF8;
+  --color-ink: #26352D;
+  --color-ink-secondary: #526357;
+  --color-line: #D8DFD5;
+  --color-border-strong: #6F8575;
+  --color-primary: #365F45;
+  --color-primary-hover: #2C513A;
+  --color-on-primary: #FFFFFF;
+  --color-moss: #597A61;
+  --color-success: #236B48;
+  --color-danger: #A12840;
+  --color-warning-text: #7A5A1E;
+  --color-warning-surface: #F6E8C8;
+  --color-coral: #D97C6C;
+  --color-coral-ink: #8A4A3A;
+  --color-coral-surface: #FBEDE8;
+  --color-gold: #D8B36A;
+  --color-sky: #DCEBF2;
+  --color-focus: #2F6B7A;
+
+  /* Typography */
+  --font-fallback: system-ui, -apple-system, 'Segoe UI', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  --font-display: 'Hachi Maru Pop', var(--font-fallback);
+  --font-brand: 'Unbounded Variable', 'Unbounded', var(--font-fallback);
+  --font-body: 'Nunito Variable', 'Nunito', var(--font-fallback);
+  --font-hand: 'Caveat Variable', 'Caveat', var(--font-fallback);
+
+  --text-display-size: 36px;
+  --text-display-line: 40px;
+  --text-h1-size: 28px;
+  --text-h1-line: 34px;
+  --text-h2-size: 20px;
+  --text-h2-line: 26px;
+  --text-body-size: 16px;
+  --text-body-line: 24px;
+  --text-small-size: 14px;
+  --text-small-line: 20px;
+  --text-label-size: 14px;
+  --text-label-line: 18px;
+  --text-caption-size: 12px;
+  --text-caption-line: 16px;
+
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing scale: 4 / 8 / 16 / 24 / 40 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 40px;
+
+  /* Radii */
+  --radius-photo: 4px;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-sheet: 20px;
+  --radius-pill: 999px;
+  --radius-phone: 32px;
+
+  /* Sizes and touch targets */
+  --touch-min: 44px;
+  --control-height: 48px;
+  --screen-width: 390px;
+  --screen-height: 844px;
+  --frame-gap: 24px;
+
+  /* Focus */
+  --focus-width: 3px;
+  --focus-offset: 2px;
+
+  /* Motion */
+  --motion-breath-duration: 3.6s;
+  --motion-breath-scale: 1.04;
+  --motion-tap-scale: 0.97;
+  --motion-tap-duration: 200ms;
+  --motion-screen-duration: 200ms;
+  --motion-fast-duration: 150ms;
+}

@@ -1,0 +1,50 @@
+{
+  "id": "E02",
+  "title": "Фото с видимым препятствием",
+  "scenario": "E02: в видимой области рядом с лотком видна миска; синтетический контраст, не ветеринарная рекомендация.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C02",
+      "label": "Видимая область рядом с лотком",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-bowl",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-bowl.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C02",
+        "evidence_ids": [
+          "photo-L1-bowl"
+        ],
+        "status": "needs_improvement",
+        "explanation": "В видимой области рядом с лотком на синтетическом фото видна миска."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C02": "needs_improvement"
+    },
+    "expectations": [
+      "Видимое препятствие получает needs_improvement со ссылкой на фото."
+    ]
+  }
+}

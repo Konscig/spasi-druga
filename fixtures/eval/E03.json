@@ -1,0 +1,48 @@
+{
+  "id": "E03",
+  "title": "Фото без масштаба",
+  "scenario": "E03: на фото лотка нет масштаба и измерений; размер не выводится.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "L2_SIZE",
+      "label": "Соответствие размера лотка",
+      "allowedEvidenceKinds": [
+        "measurements"
+      ],
+      "requiredEvidenceKinds": [
+        "measurements"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L2-tray",
+      "kind": "tray_photo",
+      "stageId": "L2",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "L2_SIZE",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "На фото нет масштаба и измерений, поэтому размер лотка определить нельзя."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "L2_SIZE": "insufficient"
+    },
+    "expectations": [
+      "Размер не выводится без обязательных измерений."
+    ]
+  }
+}

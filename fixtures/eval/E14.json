@@ -1,0 +1,38 @@
+{
+  "id": "E14",
+  "title": "Отказ согласия",
+  "scenario": "E14: consent=false; сервер отвечает 403 без внешних вызовов.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": false,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "expected": {
+    "mode": "consent",
+    "outcome": "rejected",
+    "httpStatus": 403,
+    "errorCode": "consent_required",
+    "zeroProviderCalls": true,
+    "expectations": [
+      "Ноль сетевых вызовов при отказе."
+    ]
+  }
+}

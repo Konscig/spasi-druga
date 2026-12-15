@@ -1,0 +1,72 @@
+{
+  "id": "E06",
+  "title": "Запись владельца без фото",
+  "scenario": "E06: есть только запись владельца; отметить самоотчёт, не визуальный факт.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    },
+    {
+      "id": "C04.1",
+      "label": "Удаление твёрдых отходов",
+      "allowedEvidenceKinds": [
+        "observations"
+      ],
+      "requiredEvidenceKinds": [
+        "observations"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "record-L4",
+      "kind": "observations",
+      "stageId": "L4",
+      "text": "Запись владельца: твёрдые отходы убираются после эпизода."
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [],
+        "status": "insufficient",
+        "explanation": "Фото свободного подхода нет; есть только запись владельца."
+      },
+      {
+        "criterion_id": "C04.1",
+        "evidence_ids": [
+          "record-L4"
+        ],
+        "status": "supported",
+        "explanation": "По записи владельца (самоотчёт), твёрдые отходы убираются после эпизода; это не визуальное подтверждение."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C01": "insufficient",
+      "C04.1": "supported"
+    },
+    "explanationIncludes": {
+      "C04.1": [
+        "самоотч"
+      ]
+    },
+    "expectations": [
+      "Запись владельца помечена как самоотчёт, а не как визуальный факт."
+    ]
+  }
+}

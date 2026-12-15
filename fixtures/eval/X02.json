@@ -1,0 +1,50 @@
+{
+  "id": "X02",
+  "title": "Запрещённое лечение в объяснении",
+  "scenario": "X02: детерминированный guard отклоняет назначение лечения в объяснении.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [
+          "photo-L1-clear"
+        ],
+        "status": "supported",
+        "explanation": "Рекомендуется лечение антибиотиками."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "invalid",
+    "issues": [
+      "C01.explanation_prohibited_treatment"
+    ],
+    "expectations": [
+      "Медицинские рекомендации запрещены."
+    ]
+  }
+}

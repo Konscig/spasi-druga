@@ -1,0 +1,50 @@
+{
+  "id": "E01",
+  "title": "Фото свободного подхода",
+  "scenario": "E01: видимое подтверждение свободного подхода на синтетическом фото; без выводов за пределами кадра.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C01",
+        "evidence_ids": [
+          "photo-L1-clear"
+        ],
+        "status": "supported",
+        "explanation": "На синтетическом фото виден свободный подход к лотку."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C01": "supported"
+    },
+    "expectations": [
+      "Подтверждается только видимое на фото."
+    ]
+  }
+}

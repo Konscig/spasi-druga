@@ -1,7 +1,28 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { JournalAlbum, type JournalAlbumEntry } from './JournalAlbum';
+import { QuestStoryCard } from './QuestStoryCard';
+import { StepNoteCard } from './StepNoteCard';
+import { clearQuestStorySeen, hasSeenQuestStory, markQuestStorySeen } from './story-client';
+import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import {
+  REAL_REVIEW_CLIENT_TIMEOUT_MS,
+  buildRealReviewRequest,
+  buildReviewSnapshotId,
+  clearStoredRealReview,
+  fetchReviewHealth,
+  humanReviewErrorMessage,
+  loadStoredRealReview,
+  normalizeRealReviewError,
+  requestRealReview,
+  saveStoredRealReview,
+  type RealReviewErrorInfo,
+  type ReviewHealthState,
+  type StoredRealReview,
+} from './review-client';
 import { quest, type StageId } from '../domain/quest';
+import { buildProgressJournal } from '../domain/journal';
+import { isReviewResponseApplicable } from '../review/response-guard';
 import {
   createInitialQuestState,
   engineTestParametersSchema,
@@ -21,6 +42,47 @@ import {
 import { createEducationalExampleReport } from '../review/educational-example';
 
 type StorageStatus = 'loading' | 'ready' | 'saving' | 'saved' | 'error' | 'incompatible';
+type MapNodeState = 'current' | 'passed' | 'stopped' | 'not_achieved' | 'locked';
+type MapNode = {
+  id: string;
+  number: number;
+  state: MapNodeState;
+  statusLabel: string;
+  title?: string;
+  action?: () => void;
+  ariaLabel?: string;
+  buttonId?: string;
+};
+type StepResult = {
+  stageId: StageId;
+  stageTitle: string;
+  nextStageId: StageId | null;
+  routeStatus: 'active' | 'completed' | 'stopped';
+};
+type StepView =
+  | { kind: 'result' }
+  | { kind: 'retry' }
+  | { kind: 'action' }
+  | { kind: 'evidence'; evidenceKind: keyof typeof evidenceLabels; position: number; total: number; revisitingUnknown: boolean }
+  | { kind: 'observing' }
+  | { kind: 'check'; ready: boolean }
+  | { kind: 'awaiting_evidence'; hasMissingKnown: boolean }
+  | { kind: 'awaiting_policy' };
+type HomeScreen = 'quests' | 'stages' | 'outcome';
+type QuestNodeKind = 'q0' | 'main' | 'future';
+type QuestNode = {
+  id: string;
+  kind: QuestNodeKind;
+  title: string;
+  kicker: string;
+  state: MapNodeState;
+  statusLabel: string;
+  interactive: boolean;
+  breathing?: boolean;
+  buttonId?: string;
+  ariaLabel?: string;
+  action?: () => void;
+};
 
 const educationalPreviewParameters: EngineTestParameters = engineTestParametersSchema.parse({
   source: 'test_only',
@@ -63,6 +125,20 @@ const allowedPhotoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const stageOrder: readonly StageId[] = ['L1', 'L2', 'L3', 'L4'];
 
+// Visual-only locked placeholders for future key quests; no quest content or engine rules exist for them.
+const futureQuests = [
+  { id: 'fur', title: 'Шерсть вокруг!' },
+  { id: 'outside', title: 'На улице' },
+] as const;
+
+const mapStatusLabels: Record<MapNodeState, string> = {
+  current: 'Сейчас',
+  passed: 'Пройдено',
+  stopped: 'Остановлено',
+  not_achieved: 'Завершено без достижения',
+  locked: 'Закрыто',
+};
+
 const resultMessages: Record<string, string> = {
   invalid_clock: 'Не удалось определить время события. Повторите действие.',
   quest_version_mismatch: 'Сохранение относится к другой версии сценария.',
@@ -86,148 +162,125 @@ function friendlyTime(value: number): string {
   return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(value);
 }
 
-function lastEvidenceValue(state: QuestEngineState, kind: string): string {
-  const latest = [...state.events].reverse().find((event) => event.type === 'evidence_recorded' && event.data.kind === kind);
-  return typeof latest?.data.value === 'string' ? latest.data.value : 'Отмечено в учебном режиме';
+function formatLatency(milliseconds: number): string {
+  return milliseconds >= 1000
+    ? `${(milliseconds / 1000).toFixed(1)} с`
+    : `${Math.round(milliseconds)} мс`;
 }
 
-type JournalEntry = {
-  id: string;
-  type: string;
-  at: string;
-  title: string;
-  detail: string;
-  photo?: StoredPhoto;
-};
+function hasQuestStageProgress(state: QuestEngineState | null): boolean {
+  if (!state) return false;
+  if (state.actionRecorded || state.evidenceKinds.length > 0 || state.unknownEvidenceKinds.length > 0) return true;
+  if (Object.keys(state.completedAttempts).length > 0) return true;
+  return state.events.some((event) => (
+    event.type === 'action_recorded'
+    || event.type === 'evidence_recorded'
+    || event.type === 'assessment_recorded'
+    || event.type === 'check_prepared'
+    || event.type === 'wait_ticked'
+  ));
+}
 
-function buildJournalEntries(state: QuestEngineState, photos: StoredPhoto[]): JournalEntry[] {
-  const attempts = new Map<string, number>();
-  return state.events.map((event) => {
-    const stageId = typeof event.data.stageId === 'string' ? event.data.stageId : '';
-    const stageTitle = quest.stages.find((stage) => stage.id === stageId)?.title;
-    const stageLabel = stageTitle ? ` · ${stageTitle}` : '';
-    const value = typeof event.data.value === 'string' ? event.data.value : '';
+function resolveStoppedStageId(state: QuestEngineState): StageId | null {
+  if (state.routeStatus !== 'stopped') return null;
+  if (state.stopReason === 'not_applicable') return null;
 
-    if (event.type === 'assessment_recorded' && stageId && event.data.result !== 'unknown') {
-      attempts.set(stageId, (attempts.get(stageId) ?? 0) + 1);
-    }
+  const routeWasActive = state.events.some((event) => (
+    (event.type === 'intake_answered' && event.data.applicability === 'applicable' && event.data.safety === 'clear')
+    || (typeof event.data.stageId === 'string' && stageOrder.includes(event.data.stageId as StageId))
+  ));
+  if (!routeWasActive) return null;
 
-    if (event.type === 'q0_draft_updated') {
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: 'Ответ Q0 сохранён',
-        detail: 'Карточка и применимость сохранены локально.',
-      };
+  const passed = new Set(
+    state.events
+      .filter((event) => event.type === 'assessment_recorded' && event.data.result === 'passed')
+      .map((event) => event.data.stageId),
+  );
+
+  if (state.currentStageId && !passed.has(state.currentStageId)) return state.currentStageId;
+
+  for (let index = state.events.length - 1; index >= 0; index -= 1) {
+    const stageId = state.events[index].data.stageId;
+    if (typeof stageId === 'string' && stageOrder.includes(stageId as StageId) && !passed.has(stageId)) {
+      return stageId as StageId;
     }
-    if (event.type === 'intake_answered') {
-      const applicability = event.data.applicability === 'applicable'
-        ? 'маршрут подходит по ответу пользователя'
-        : event.data.applicability === 'not_applicable' ? 'маршрут не подходит' : 'применимость не подтверждена';
-      const safety = event.data.safety === 'clear' ? 'срочная помощь не отмечена' : event.data.safety === 'risk_reported' ? 'отмечена необходимость помощи' : 'безопасность не подтверждена';
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: 'Знакомство Q0',
-        detail: `${applicability}; ${safety}.`,
-      };
-    }
-    if (event.type === 'action_recorded') {
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: `Действие владельца записано${stageLabel}`,
-        detail: 'Отметка не подтверждает навык питомца.',
-      };
-    }
-    if (event.type === 'evidence_recorded') {
-      const kind = typeof event.data.kind === 'string' && event.data.kind in evidenceLabels
-        ? event.data.kind as keyof typeof evidenceLabels
-        : null;
-      const photo = typeof event.data.evidenceId === 'string'
-        ? photos.find((item) => item.id === event.data.evidenceId)
-        : undefined;
-      const unknown = event.data.unknown === true;
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: `${unknown ? 'Неизвестное свидетельство' : 'Свидетельство записано'}${stageLabel}`,
-        detail: `${kind ? evidenceLabels[kind] : 'Данные'}${value ? ` · ${value}` : ''}`,
-        ...(photo ? { photo } : {}),
-      };
-    }
-    if (event.type === 'assessment_recorded') {
-      const attempt = attempts.get(stageId) ?? 0;
-      const result = event.data.result === 'passed'
-        ? 'учебный переход выполнен'
-        : event.data.result === 'not_met' ? 'критерий не подтверждён' : 'данных пока недостаточно';
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: `Проверка${stageLabel}${attempt > 0 ? ` · попытка ${attempt}` : ''}`,
-        detail: `${result}. Навык оценивается отдельно и остаётся неизвестным.`,
-      };
-    }
-    if (event.type === 'check_prepared') {
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: `Запрошена проверка${stageLabel}`,
-        detail: 'Движок проверил наличие учебных свидетельств.',
-      };
-    }
-    if (event.type === 'wait_ticked') {
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: `Проверено ожидание${stageLabel}`,
-        detail: 'Проверка выполнена по времени, переданному движку.',
-      };
-    }
-    if (event.type === 'command_blocked') {
-      const reason = typeof event.data.reason === 'string'
-        ? resultMessages[event.data.reason] ?? 'Команда пока недоступна.'
-        : 'Команда пока недоступна.';
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: `Действие отложено${stageLabel}`,
-        detail: reason,
-      };
-    }
-    if (event.type === 'safety_checked') {
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: event.data.safety === 'risk_reported' ? 'Маршрут остановлен по безопасности' : 'Проверка безопасности',
-        detail: event.data.safety === 'risk_reported'
-          ? 'Переходы по маршруту прекращены.'
-          : 'Статус безопасности сохранён.',
-      };
-    }
-    if (event.type === 'stop_requested') {
-      return {
-        id: event.id, type: event.type, at: event.at,
-        title: 'Маршрут остановлен',
-        detail: 'Остановка доступна на любом этапе.',
-      };
-    }
-    const reviewTitles: Record<string, string> = {
-      review_requested: 'Ревью запрошено',
-      review_succeeded: 'Ревью готово',
-      review_failed: 'Ревью завершилось ошибкой',
-      review_declined: 'Передача данных отклонена',
-    };
-    const reviewDetail = event.type === 'review_requested'
-      ? event.data.mode === 'educational_example'
-        ? 'Выбран локальный синтетический пример; данные не передаются.'
-        : 'Запрошено реальное ревью.'
-      : event.type === 'review_succeeded' && event.data.mode === 'educational_example'
-        ? 'Учебный пример, ИИ не вызывался. Использованы только синтетические данные.'
-        : event.type === 'review_declined'
-          ? 'Внешняя передача данных отклонена; маршрут и фотографии остаются на устройстве.'
-          : 'Статус ревью не меняет прогресс маршрута или навык.';
-    return {
-      id: event.id,
-      type: event.type,
-      at: event.at,
-      title: reviewTitles[event.type] ?? 'Событие маршрута',
-      detail: event.type.startsWith('review_')
-        ? reviewDetail
-        : 'Сохранено в истории маршрута.',
-    };
-  });
+  }
+
+  return stageOrder.find((stageId) => !passed.has(stageId)) ?? null;
+}
+
+function PawIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <ellipse cx="12" cy="15.2" rx="5.1" ry="4.1" fill="currentColor" />
+      <circle cx="6.3" cy="10.3" r="2.1" fill="currentColor" />
+      <circle cx="10" cy="6.5" r="2.1" fill="currentColor" />
+      <circle cx="14" cy="6.5" r="2.1" fill="currentColor" />
+      <circle cx="17.7" cy="10.3" r="2.1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function BackIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CameraIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="34" height="34" aria-hidden="true" focusable="false">
+      <path d="M4 8.5h3.2L8.7 6h6.6l1.5 2.5H20v10H4z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <circle cx="12" cy="13.2" r="3.3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function MapTabIcon() {
+  return (
+    <svg className="icon tab-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <circle cx="6" cy="17" r="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="12" cy="11" r="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="18" cy="6" r="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M7.7 15.6c1.8-1.8 2.2-3.5 4.2-4.3M13.8 9.4c1.8-.8 2.2-2.2 4.2-3.1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeDasharray="1 3" />
+    </svg>
+  );
+}
+
+function BookTabIcon() {
+  return (
+    <svg className="icon tab-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <rect x="5" y="4" width="14" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M9 4v16M12.5 8.5h3.5M12.5 12h3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function LogoutIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 export function App() {
@@ -235,7 +288,21 @@ export function App() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [activeTab, setActiveTab] = useState<'home' | 'journal'>('home');
+  const [homeScreen, setHomeScreen] = useState<HomeScreen>('quests');
   const [stepModalOpen, setStepModalOpen] = useState(false);
+  const [stepResult, setStepResult] = useState<StepResult | null>(null);
+  const [retryDismissedFor, setRetryDismissedFor] = useState<StageId | null>(null);
+  const [evidenceRevisit, setEvidenceRevisit] = useState(false);
+  const [q0Open, setQ0Open] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const [storyOrigin, setStoryOrigin] = useState<'root' | 'stages'>('root');
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewPane, setReviewPane] = useState<'home' | 'consent' | 'pending' | 'realSuccess' | 'realError'>('home');
+  const [reviewHealth, setReviewHealth] = useState<ReviewHealthState>({ status: 'checking' });
+  const [healthCheckNonce, setHealthCheckNonce] = useState(0);
+  const [savedRealReview, setSavedRealReview] = useState<StoredRealReview | null>(() => loadStoredRealReview());
+  const [realReviewError, setRealReviewError] = useState<RealReviewErrorInfo | null>(null);
+  const [realStorageNote, setRealStorageNote] = useState('');
   const [engineState, setEngineState] = useState<QuestEngineState | null>(null);
   const [photos, setPhotos] = useState<StoredPhoto[]>([]);
   const [storageStatus, setStorageStatus] = useState<StorageStatus>('loading');
@@ -250,8 +317,16 @@ export function App() {
   const [evidenceDrafts, setEvidenceDrafts] = useState<Record<string, string>>({});
   const [resetting, setResetting] = useState(false);
   const stepDialogRef = useRef<HTMLElement | null>(null);
-  const modalReturnFocusRef = useRef<HTMLElement | null>(null);
-  const reducedMotion = useReducedMotion();
+  const q0DialogRef = useRef<HTMLElement | null>(null);
+  const reviewDialogRef = useRef<HTMLElement | null>(null);
+  const stagesDialogRef = useRef<HTMLElement | null>(null);
+  const storyDialogRef = useRef<HTMLElement | null>(null);
+  const focusStagesOnOpenRef = useRef(false);
+  const returnFocusIdRef = useRef('map-open-q0');
+  const reviewInFlightRef = useRef(false);
+  const reviewRequestSeqRef = useRef(0);
+  const reviewAbortRef = useRef<AbortController | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
   const stateRef = useRef<QuestEngineState | null>(null);
   const photosRef = useRef<StoredPhoto[]>([]);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -272,29 +347,226 @@ export function App() {
     setLoginPassword('');
     setDemoSession(false);
     setActiveTab('home');
+    setHomeScreen('quests');
     setStepModalOpen(false);
+    setStepResult(null);
+    setRetryDismissedFor(null);
+    setEvidenceRevisit(false);
+    setQ0Open(false);
+    setStoryOpen(false);
+    setReviewOpen(false);
+    setReviewPane('home');
+    setRealReviewError(null);
+    setRealStorageNote('');
   }
 
-  function openStepModal() {
-    modalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  function openStagesScreen() {
+    focusStagesOnOpenRef.current = true;
+    returnFocusIdRef.current = 'map-open-quest';
     setActiveTab('home');
+    setHomeScreen('stages');
+    setStoryOpen(false);
+    setReviewOpen(false);
+    setQ0Open(false);
+    setStepModalOpen(false);
+    setStepResult(null);
+    setEvidenceRevisit(false);
+  }
+
+  function openStoryFromRoot() {
+    setStoryOrigin('root');
+    setActiveTab('home');
+    setHomeScreen('stages');
+    setStoryOpen(true);
+    setReviewOpen(false);
+    setQ0Open(false);
+    setStepModalOpen(false);
+    setStepResult(null);
+    setEvidenceRevisit(false);
+  }
+
+  function openStoryFromStages() {
+    setStoryOrigin('stages');
+    setHomeScreen('stages');
+    setStoryOpen(true);
+  }
+
+  function openQuestFromRoot() {
+    if (!hasSeenQuestStory(quest.questId)) {
+      openStoryFromRoot();
+    } else {
+      openStagesScreen();
+    }
+  }
+
+  function closeStory() {
+    const origin = storyOrigin;
+    setStoryOpen(false);
+    if (origin === 'root') {
+      setHomeScreen('quests');
+      window.setTimeout(() => {
+        document.getElementById('map-open-quest')?.focus();
+      }, 0);
+    } else {
+      setHomeScreen('stages');
+      window.setTimeout(() => {
+        document.getElementById('stages-history-button')?.focus();
+      }, 0);
+    }
+  }
+
+  function continueQuestStory() {
+    markQuestStorySeen(quest.questId);
+    focusStagesOnOpenRef.current = true;
+    setStoryOpen(false);
+    setHomeScreen('stages');
+  }
+
+  function openJournalFromResult() {
+    setStepModalOpen(false);
+    setStepResult(null);
+    setRetryDismissedFor(null);
+    setEvidenceRevisit(false);
+    setStoryOpen(false);
+    setReviewOpen(false);
+    setActiveTab('journal');
+  }
+
+  function closeStagesScreen(returnFocusId = 'map-open-quest') {
+    returnFocusIdRef.current = returnFocusId;
+    setHomeScreen('quests');
+    setStepResult(null);
+    setRetryDismissedFor(null);
+    setEvidenceRevisit(false);
+    window.setTimeout(() => {
+      const target = document.getElementById(returnFocusId)
+        ?? document.getElementById('map-open-quest')
+        ?? document.getElementById('map-open-q0');
+      target?.focus();
+    }, 0);
+  }
+
+  function openOutcomeScreen() {
+    setActiveTab('home');
+    setHomeScreen('outcome');
+    window.setTimeout(() => {
+      document.getElementById('open-review-button')?.focus();
+    }, 0);
+  }
+
+  function openReviewScreen() {
+    const current = stateRef.current;
+    const currentSnapshot = buildReviewSnapshotId(current);
+    const lastSuccess = current
+      ? [...current.events].reverse().find((event) => event.type === 'review_succeeded')
+      : undefined;
+    const validStored = savedRealReview
+      && currentSnapshot
+      && savedRealReview.snapshotId === currentSnapshot
+      && savedRealReview.questVersion === quest.version
+      ? savedRealReview
+      : null;
+
+    setReviewOpen(true);
+    setRealStorageNote('');
+    if (reviewInFlightRef.current) {
+      setReviewPane('pending');
+    } else if (current?.reviewStatus === 'ready' && lastSuccess?.data.mode === 'real_ai' && validStored) {
+      setRealReviewError(null);
+      setReviewPane('realSuccess');
+    } else if (current?.reviewStatus === 'failed' && realReviewError) {
+      setReviewPane('realError');
+    } else {
+      setRealReviewError(null);
+      setReviewPane('home');
+    }
+  }
+
+  function closeReviewToMap() {
+    setReviewOpen(false);
+    setReviewPane('home');
+    setRealReviewError(null);
+    setRealStorageNote('');
+    setActiveTab('home');
+    setHomeScreen('quests');
+    window.setTimeout(() => {
+      document.getElementById('map-open-quest')?.focus();
+    }, 0);
+  }
+
+  function openStepModal(returnFocusId = 'stage-open-step') {
+    returnFocusIdRef.current = returnFocusId;
+    setActiveTab('home');
+    setHomeScreen('stages');
+    setReviewOpen(false);
+    setQ0Open(false);
+    setEvidenceRevisit(false);
+    setRetryDismissedFor(null);
+    setStepResult(null);
     setStepModalOpen(true);
   }
 
   function closeStepModal() {
+    const returnId = returnFocusIdRef.current || 'stage-open-step';
     setStepModalOpen(false);
-    window.setTimeout(() => modalReturnFocusRef.current?.focus(), 0);
+    setStepResult(null);
+    setRetryDismissedFor(null);
+    setEvidenceRevisit(false);
+    window.setTimeout(() => {
+      const target = document.getElementById(returnId)
+        ?? document.getElementById('stage-open-step')
+        ?? document.getElementById('stages-q0-button')
+        ?? document.getElementById('map-open-quest')
+        ?? document.getElementById('map-open-q0')
+        ?? document.getElementById('open-review-button');
+      target?.focus();
+    }, 0);
   }
 
-  useEffect(() => {
-    if (!stepModalOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeStepModal();
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    window.setTimeout(() => stepDialogRef.current?.focus(), 0);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [stepModalOpen]);
+  function openQ0Screen(origin: 'quests' | 'stages' = 'quests') {
+    returnFocusIdRef.current = origin === 'stages' ? 'stages-q0-button' : 'map-open-q0';
+    setActiveTab('home');
+    setHomeScreen(origin);
+    setReviewOpen(false);
+    setStepModalOpen(false);
+    setStepResult(null);
+    setRetryDismissedFor(null);
+    setEvidenceRevisit(false);
+    setQ0Open(true);
+  }
+
+  function closeQ0Screen() {
+    const returnId = returnFocusIdRef.current || 'map-open-q0';
+    setQ0Open(false);
+    setEditingApplicability(false);
+    window.setTimeout(() => {
+      const target = document.getElementById(returnId)
+        ?? document.getElementById('map-open-q0')
+        ?? document.getElementById('stages-q0-button')
+        ?? document.getElementById('map-open-quest')
+        ?? document.getElementById('stage-open-step')
+        ?? document.getElementById('open-review-button');
+      target?.focus();
+    }, 0);
+  }
+
+  function closeReview() {
+    setReviewOpen(false);
+    setReviewPane('home');
+    setRealReviewError(null);
+    setRealStorageNote('');
+    window.setTimeout(() => {
+      document.getElementById('open-review-button')?.focus();
+    }, 0);
+  }
+
+  function handleReviewBack() {
+    if (reviewPane === 'consent' || reviewPane === 'realSuccess' || reviewPane === 'realError') {
+      setReviewPane('home');
+    } else {
+      closeReview();
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -349,6 +621,11 @@ export function App() {
     return () => entries.forEach(([, url]) => URL.revokeObjectURL(url));
   }, [photos]);
 
+  useEffect(() => {
+    const screen = document.getElementById('screen-scroll');
+    if (screen) screen.scrollTop = 0;
+  }, [activeTab, homeScreen]);
+
   function persistSnapshot(state: QuestEngineState, nextPhotos: StoredPhoto[]) {
     const revision = ++writeRevisionRef.current;
     const session: StoredSession = {
@@ -386,11 +663,21 @@ export function App() {
       photosRef.current = nextPhotos;
       setEngineState(result.state);
       setPhotos(nextPhotos);
-      if (result.state.routeStatus === 'active' && result.state.currentStageId !== current.currentStageId) {
-        setActiveTab('home');
+      if (result.state.routeStatus === 'active' && current.routeStatus === 'not_started') {
+        setQ0Open(false);
+        setEditingApplicability(false);
+        setHomeScreen('stages');
+        returnFocusIdRef.current = 'stage-open-step';
         setStepModalOpen(true);
-      } else if (result.state.routeStatus !== 'active') {
+        setStepResult(null);
+        setEvidenceRevisit(false);
+      } else if (result.state.routeStatus !== 'active' && result.state.routeStatus !== current.routeStatus) {
         setStepModalOpen(false);
+        setStepResult(null);
+        setEvidenceRevisit(false);
+        setQ0Open(false);
+        setReviewOpen(false);
+        setHomeScreen('outcome');
       }
       persistSnapshot(result.state, nextPhotos);
     }
@@ -400,6 +687,10 @@ export function App() {
 
   function resetLocalData() {
     if (!window.confirm('Удалить профиль, прогресс, события и все фотографии с этого устройства?')) return;
+    reviewRequestSeqRef.current += 1;
+    reviewInFlightRef.current = false;
+    reviewAbortRef.current?.abort();
+    reviewAbortRef.current = null;
     setResetting(true);
     setStorageStatus('saving');
     writeRevisionRef.current += 1;
@@ -414,7 +705,21 @@ export function App() {
       setSafetyDraft('unknown');
       setEvidenceDrafts({});
       setActiveTab('home');
+      setHomeScreen('quests');
       setStepModalOpen(false);
+      setStepResult(null);
+      setRetryDismissedFor(null);
+      setEvidenceRevisit(false);
+      setQ0Open(false);
+      setReviewOpen(false);
+      setReviewPane('home');
+      setRealReviewError(null);
+      setRealStorageNote('');
+      clearStoredRealReview();
+      setSavedRealReview(null);
+      clearQuestStorySeen(quest.questId);
+      setStoryOpen(false);
+      setEditingApplicability(false);
       setStorageStatus('ready');
       setStorageMessage('Локальные данные удалены.');
       setActionMessage('');
@@ -456,7 +761,7 @@ export function App() {
   }
 
   function recordEvidence(stageId: StageId, kind: keyof typeof evidenceLabels, value?: string, unknown = false) {
-    dispatch({
+    const result = dispatch({
       type: 'EVIDENCE_RECORDED',
       stageId,
       evidenceId: `evidence-${stageId}-${kind}-${crypto.randomUUID()}`,
@@ -464,6 +769,16 @@ export function App() {
       value,
       unknown,
     });
+    if (result?.outcome === 'applied') {
+      const draftKey = `${stageId}:${kind}`;
+      setEvidenceDrafts((previous) => {
+        if (!(draftKey in previous)) return previous;
+        const next = { ...previous };
+        delete next[draftKey];
+        return next;
+      });
+    }
+    return result;
   }
 
   function uploadPhoto(stageId: StageId, kind: keyof typeof evidenceLabels, file: File | undefined) {
@@ -491,10 +806,27 @@ export function App() {
     dispatch({ type: 'EVIDENCE_RECORDED', stageId, evidenceId: id, kind }, [...photosRef.current, photo]);
   }
 
-  function continueEducationalStage(stageId: StageId) {
+  function finishStageAssessment(stageId: StageId) {
+    const stage = quest.stages.find((item) => item.id === stageId);
+    const result = dispatch({ type: 'ASSESSMENT_RECORDED', stageId, result: 'passed' });
+    if (result?.outcome === 'applied' && stage && (result.state.routeStatus === 'active' || result.state.routeStatus === 'completed')) {
+      setStepResult({
+        stageId,
+        stageTitle: stage.title,
+        nextStageId: result.state.routeStatus === 'active' ? result.state.currentStageId : null,
+        routeStatus: result.state.routeStatus,
+      });
+      setStepModalOpen(true);
+      setEvidenceRevisit(false);
+      returnFocusIdRef.current = result.state.routeStatus === 'completed' ? 'open-review-button' : 'stage-open-step';
+    }
+  }
+
+  function checkStage(stageId: StageId) {
     const prepared = dispatch({ type: 'CHECK_PREPARED', stageId });
-    if (prepared?.state.stageStatus !== 'ready_to_check') return;
-    dispatch({ type: 'ASSESSMENT_RECORDED', stageId, result: 'passed' });
+    if (prepared?.outcome === 'applied' && prepared.state.stageStatus === 'ready_to_check') {
+      finishStageAssessment(stageId);
+    }
   }
 
   function showEducationalReview() {
@@ -506,6 +838,143 @@ export function App() {
 
   function declineExternalReview() {
     dispatch({ type: 'REVIEW_DECLINED' });
+    setReviewPane('home');
+    setRealReviewError(null);
+  }
+
+  function reviewIsPending(): boolean {
+    return stateRef.current?.reviewStatus === 'pending';
+  }
+
+  async function startRealReview() {
+    if (reviewInFlightRef.current || reviewIsPending()) return;
+    const initialState = stateRef.current;
+    if (!initialState || loadBlocked || storageStatus === 'incompatible') return;
+    if (!buildReviewSnapshotId(initialState)) {
+      setRealReviewError({ code: 'invalid_request', message: 'Ревью доступно только после завершения или остановки маршрута.' });
+      setReviewPane('realError');
+      return;
+    }
+
+    reviewInFlightRef.current = true;
+    const seq = ++reviewRequestSeqRef.current;
+    let requestDispatched = false;
+    let requestSnapshotId = buildReviewSnapshotId(initialState) ?? '';
+    let controller: AbortController | null = null;
+    let timeoutId: number | undefined;
+    let timedOut = false;
+
+    setRealReviewError(null);
+    setRealStorageNote('');
+    setReviewPane('pending');
+
+    try {
+      const request = await buildRealReviewRequest(initialState, photosRef.current, quest);
+      requestSnapshotId = request.snapshotId;
+      if (seq !== reviewRequestSeqRef.current) return;
+      if (buildReviewSnapshotId(stateRef.current) !== request.snapshotId) {
+        setRealReviewError({
+          code: 'invalid_request',
+          message: 'Сохранение изменилось во время подготовки. Откройте ревью и попробуйте снова.',
+        });
+        setReviewPane('realError');
+        return;
+      }
+
+      const requested = dispatch({ type: 'REVIEW_REQUESTED', mode: 'real_ai' });
+      if (requested?.outcome !== 'applied' || requested.state.reviewStatus !== 'pending') {
+        setRealReviewError({
+          code: 'review_not_started',
+          message: requested?.reason
+            ? resultMessages[requested.reason] ?? 'Не удалось начать ревью.'
+            : 'Не удалось начать ревью.',
+        });
+        setReviewPane('realError');
+        return;
+      }
+      requestDispatched = true;
+
+      controller = new AbortController();
+      reviewAbortRef.current = controller;
+      timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        controller?.abort();
+      }, REAL_REVIEW_CLIENT_TIMEOUT_MS);
+
+      const body = await requestRealReview(request, controller.signal);
+      if (seq !== reviewRequestSeqRef.current) return;
+
+      const currentSnapshot = buildReviewSnapshotId(stateRef.current);
+      if (
+        !isReviewResponseApplicable(body.provenance.snapshotId, currentSnapshot)
+        || body.provenance.snapshotId !== request.snapshotId
+        || body.provenance.questVersion !== quest.version
+      ) {
+        if (
+          isReviewResponseApplicable(request.snapshotId, currentSnapshot)
+          && reviewIsPending()
+        ) {
+          dispatch({ type: 'REVIEW_FAILED' });
+          setRealReviewError({
+            code: 'review_validation_failed',
+            message: 'Ответ не относится к текущему сохранению. Повторите попытку.',
+          });
+          setReviewPane('realError');
+        }
+        return;
+      }
+
+      if (!reviewIsPending()) {
+        setRealReviewError({
+          code: 'review_validation_failed',
+          message: 'Состояние ревью изменилось. Повторите попытку.',
+        });
+        setReviewPane('realError');
+        return;
+      }
+
+      const completed = dispatch({ type: 'REVIEW_SUCCEEDED', mode: 'real_ai' });
+      if (completed?.outcome !== 'applied') {
+        if (
+          isReviewResponseApplicable(request.snapshotId, currentSnapshot)
+          && reviewIsPending()
+        ) {
+          dispatch({ type: 'REVIEW_FAILED' });
+        }
+        setRealReviewError({
+          code: 'review_validation_failed',
+          message: 'Не удалось сохранить статус ревью. Повторите попытку.',
+        });
+        setReviewPane('realError');
+        return;
+      }
+
+      const record: StoredRealReview = {
+        snapshotId: body.provenance.snapshotId,
+        questVersion: quest.version,
+        report: body.report,
+        provenance: body.provenance,
+        savedAt: new Date().toISOString(),
+      };
+      setSavedRealReview(record);
+      setRealStorageNote(saveStoredRealReview(record) ? '' : 'Отчёт получен, но не сохранён на устройстве.');
+      setReviewPane('realSuccess');
+    } catch (error) {
+      if (seq !== reviewRequestSeqRef.current) return;
+      const info = normalizeRealReviewError(error, timedOut);
+      if (requestDispatched && reviewIsPending()) {
+        const currentSnapshot = buildReviewSnapshotId(stateRef.current);
+        if (isReviewResponseApplicable(requestSnapshotId, currentSnapshot)) {
+          dispatch({ type: 'REVIEW_FAILED' });
+        }
+      }
+      setRealReviewError(info);
+      setReviewPane('realError');
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (reviewAbortRef.current === controller) reviewAbortRef.current = null;
+      if (seq === reviewRequestSeqRef.current) reviewInFlightRef.current = false;
+    }
   }
 
   const busy = storageStatus === 'loading';
@@ -514,10 +983,7 @@ export function App() {
     ? quest.stages.find((stage) => stage.id === engineState.currentStageId)
     : undefined;
   const profileName = engineState?.profile.petName || engineState?.profile.ownerName || 'мой профиль';
-  const currentStagePhotos = currentStage
-    ? photos.filter((photo) => photo.stageId === currentStage.id)
-    : [];
-  const journalEntries = engineState ? buildJournalEntries(engineState, photos) : [];
+  const journalEntries = engineState ? buildProgressJournal(engineState, photos, quest) : [];
   const albumEntries: JournalAlbumEntry[] = journalEntries.map((entry) => {
     const url = entry.photo ? photoUrls[entry.photo.id] : undefined;
     return {
@@ -536,9 +1002,25 @@ export function App() {
     && successfulReview?.data.mode === 'educational_example'
     ? createEducationalExampleReport()
     : null;
+  const currentSnapshotId = engineState ? buildReviewSnapshotId(engineState) : null;
+  const applicableRealReview = savedRealReview
+    && currentSnapshotId
+    && savedRealReview.snapshotId === currentSnapshotId
+    && savedRealReview.questVersion === quest.version
+    ? savedRealReview
+    : null;
+  const realReportReady = Boolean(
+    applicableRealReview
+    && engineState?.reviewStatus === 'ready'
+    && successfulReview?.data.mode === 'real_ai',
+  );
   const passedStageIds = new Set(engineState?.events
     .filter((event) => event.type === 'assessment_recorded' && event.data.result === 'passed')
     .map((event) => event.data.stageId));
+  const stoppedStageId = engineState ? resolveStoppedStageId(engineState) : null;
+  const limitStageId = engineState?.routeStatus === 'completed' && engineState.stageStatus === 'limit_reached'
+    ? engineState.currentStageId
+    : null;
   const q0Step = engineState?.applicability === 'applicable'
     && engineState.safety !== 'clear'
     && !editingApplicability
@@ -552,624 +1034,1378 @@ export function App() {
     error: 'Ошибка локального хранилища',
     incompatible: 'Нужна проверка версии сохранения',
   };
-  const reviewStatusText: Record<string, string> = {
-    not_requested: 'Не выбрано',
-    pending: 'Ожидает результата',
-    ready: educationalReview ? 'Учебный пример открыт' : 'Отчёт готов',
-    failed: 'Ошибка',
-    declined: 'Передача отклонена',
+  const skillStatusText: Record<QuestEngineState['skillStatus'], string> = {
+    unknown: 'Неизвестно',
+    not_achieved: 'Не освоен по критерию движка',
+    partial: 'Частичное освоение',
+    achieved: 'Освоен по критерию движка',
   };
-  const mapNodes = [
-    {
-      id: 'Q0', title: 'Знакомство', summary: 'Короткая карточка профиля необязательна. Применимость и безопасность проверяются до задания.',
-      state: engineState?.routeStatus === 'not_started' && engineState.stopReason === null ? 'current' : engineState?.stopReason ? 'stopped' : 'passed',
-      action: engineState?.routeStatus === 'not_started' && engineState.stopReason === null
-        ? () => document.getElementById('q0')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' })
-        : undefined,
-      number: 0,
-    },
-    ...quest.stages.map((stage, index) => {
-      const current = engineState?.routeStatus === 'active' && engineState.currentStageId === stage.id;
-      const stopped = engineState?.routeStatus === 'stopped' && engineState.currentStageId === stage.id;
-      const passed = passedStageIds.has(stage.id);
-      return {
-        id: stage.id,
-        title: stage.title,
-        summary: stage.draftContent.rationale,
-        state: current ? 'current' : stopped ? 'stopped' : passed ? 'passed' : 'locked',
-        action: current ? openStepModal : undefined,
-        number: index + 1,
+  const skillStatusNote: Record<QuestEngineState['skillStatus'], string> = {
+    unknown: 'Критерий освоения не утверждён — навык не оценён.',
+    not_achieved: 'Навык не освоен по критерию движка.',
+    partial: 'Частичное освоение по критерию движка.',
+    achieved: 'Навык освоен по критерию движка.',
+  };
+
+  const terminalRoute = engineState?.routeStatus === 'completed' || engineState?.routeStatus === 'stopped';
+
+  const candidateKinds = currentStage?.candidateEvidenceKinds ?? [];
+  const knownEvidenceKinds = engineState?.evidenceKinds ?? [];
+  const unknownEvidenceKinds = engineState?.unknownEvidenceKinds ?? [];
+  const pendingKinds = candidateKinds.filter((kind) => !knownEvidenceKinds.includes(kind) && !unknownEvidenceKinds.includes(kind));
+  const missingKnownKinds = candidateKinds.filter((kind) => !knownEvidenceKinds.includes(kind));
+  const revisitKind = evidenceRevisit && missingKnownKinds.length > 0 ? missingKnownKinds[0] : null;
+
+  let stepView: StepView = { kind: 'check', ready: false };
+  if (stepResult) {
+    stepView = { kind: 'result' };
+  } else if (currentStage && engineState) {
+    if (engineState.stageStatus === 'observing') {
+      stepView = { kind: 'observing' };
+    } else if (engineState.stageStatus === 'awaiting_policy') {
+      stepView = { kind: 'awaiting_policy' };
+    } else if (revisitKind) {
+      stepView = {
+        kind: 'evidence',
+        evidenceKind: revisitKind,
+        position: candidateKinds.indexOf(revisitKind) + 1,
+        total: candidateKinds.length,
+        revisitingUnknown: true,
       };
-    }),
+    } else if (engineState.stageStatus === 'awaiting_evidence') {
+      stepView = missingKnownKinds.length > 0
+        ? { kind: 'awaiting_evidence', hasMissingKnown: true }
+        : { kind: 'check', ready: false };
+    } else if (engineState.stageStatus === 'ready_to_check') {
+      stepView = { kind: 'check', ready: true };
+    } else if (
+      engineState.stageStatus === 'retry_available'
+      && (engineState.completedAttempts[currentStage.id] ?? 0) > 0
+      && retryDismissedFor !== currentStage.id
+    ) {
+      stepView = { kind: 'retry' };
+    } else if (!engineState.actionRecorded) {
+      stepView = { kind: 'action' };
+    } else if (pendingKinds.length > 0) {
+      const kind = pendingKinds[0];
+      stepView = {
+        kind: 'evidence',
+        evidenceKind: kind,
+        position: candidateKinds.indexOf(kind) + 1,
+        total: candidateKinds.length,
+        revisitingUnknown: false,
+      };
+    } else {
+      stepView = { kind: 'check', ready: false };
+    }
+  }
+
+  const stepOpen = stepModalOpen && (Boolean(stepResult) || (engineState?.routeStatus === 'active' && Boolean(currentStage)));
+  const stepViewKey = stepResult
+    ? `result:${stepResult.stageId}`
+    : stepView.kind === 'evidence'
+      ? `evidence:${currentStage?.id}:${stepView.evidenceKind}:${stepView.revisitingUnknown}`
+      : `${stepView.kind}:${currentStage?.id}:${stepView.kind === 'check' && stepView.ready ? 'ready' : ''}`;
+  const q0Visible = q0Open && Boolean(engineState) && activeTab === 'home' && !stepOpen && !reviewOpen;
+  const storyVisible = storyOpen && Boolean(engineState) && activeTab === 'home' && !stepOpen && !q0Visible && !reviewOpen;
+  const stagesVisible = activeTab === 'home' && homeScreen === 'stages' && !storyOpen && !stepOpen && !q0Visible && !reviewOpen;
+  const storyContinueLabel = hasQuestStageProgress(engineState) ? 'Продолжить путь' : 'Начать путь';
+  const q0Interactive = engineState?.routeStatus === 'not_started';
+  const q0ApplicabilityText = engineState?.applicability === 'applicable'
+    ? 'Подходит'
+    : engineState?.applicability === 'not_applicable'
+      ? 'Не подходит'
+      : 'Не уточнена';
+  const q0SafetyText = engineState?.safety === 'clear'
+    ? 'Причины для срочной помощи нет'
+    : engineState?.safety === 'risk_reported'
+      ? 'Нужна помощь'
+      : 'Не уточнена';
+  const currentStageNumber = currentStage
+    ? stageOrder.indexOf(currentStage.id) + 1
+    : stepResult
+      ? stageOrder.indexOf(stepResult.stageId) + 1
+      : 1;
+
+  const q0State: MapNodeState = engineState?.routeStatus === 'not_started' && engineState.stopReason === null
+    ? 'current'
+    : engineState?.routeStatus === 'stopped' && stoppedStageId === null
+      ? 'stopped'
+      : 'passed';
+  const mainState: MapNodeState = engineState?.routeStatus === 'completed'
+    ? 'passed'
+    : engineState?.routeStatus === 'stopped'
+      ? 'stopped'
+      : 'current';
+  const mainStatusLabel = engineState?.routeStatus === 'active'
+    ? 'В работе'
+    : engineState?.routeStatus === 'completed'
+      ? 'Пройден'
+      : engineState?.routeStatus === 'stopped'
+        ? 'Остановлен'
+        : 'Доступен';
+  const mainBreathing = engineState?.routeStatus === 'not_started' || engineState?.routeStatus === 'active';
+
+  const stageNodes: MapNode[] = quest.stages.map((stage, index): MapNode => {
+    const number = index + 1;
+    const passed = passedStageIds.has(stage.id);
+    const current = engineState?.routeStatus === 'active' && engineState.currentStageId === stage.id;
+    const stopped = stoppedStageId === stage.id;
+    const notAchieved = limitStageId === stage.id;
+
+    if (!passed && !current && !stopped && !notAchieved) {
+      // Locked stages intentionally carry no title, description, materials or criteria.
+      return { id: stage.id, number, state: 'locked', statusLabel: mapStatusLabels.locked };
+    }
+
+    const state: MapNodeState = current ? 'current' : stopped ? 'stopped' : notAchieved ? 'not_achieved' : 'passed';
+    return {
+      id: stage.id,
+      number,
+      state,
+      statusLabel: mapStatusLabels[state],
+      title: stage.title,
+      ...(current
+        ? {
+            buttonId: 'stage-open-step',
+            ariaLabel: `Открыть задание: ${stage.title}`,
+            action: () => openStepModal('stage-open-step'),
+          }
+        : {}),
+    };
+  });
+
+  const questNodes: QuestNode[] = [
+    {
+      id: 'Q0',
+      kind: 'q0',
+      title: 'Знакомство',
+      kicker: 'Старт',
+      state: q0State,
+      statusLabel: mapStatusLabels[q0State],
+      interactive: true,
+      breathing: q0State === 'current',
+      buttonId: 'map-open-q0',
+      ariaLabel: 'Открыть знакомство Q0',
+      action: () => openQ0Screen('quests'),
+    },
+    {
+      id: 'litter',
+      kind: 'main',
+      title: 'Дружба с лотком',
+      kicker: 'Квест',
+      state: mainState,
+      statusLabel: mainStatusLabel,
+      interactive: true,
+      breathing: mainBreathing,
+      buttonId: 'map-open-quest',
+      ariaLabel: 'Открыть квест «Дружба с лотком»',
+      action: openQuestFromRoot,
+    },
+    ...futureQuests.map((future): QuestNode => ({
+      id: future.id,
+      kind: 'future',
+      title: future.title,
+      kicker: 'Квест',
+      state: 'locked',
+      statusLabel: 'Скоро',
+      interactive: false,
+    })),
   ];
+
+  useEffect(() => {
+    if (!stepOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeStepModal();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    window.setTimeout(() => {
+      const scroll = document.querySelector('.step-scroll');
+      if (scroll instanceof HTMLElement) scroll.scrollTop = 0;
+      stepDialogRef.current?.focus();
+    }, 0);
+    return () => document.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepOpen, stepViewKey]);
+
+  useEffect(() => {
+    if (!q0Visible) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeQ0Screen();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    window.setTimeout(() => {
+      const scroll = document.querySelector('.q0-screen .step-scroll');
+      if (scroll instanceof HTMLElement) scroll.scrollTop = 0;
+      q0DialogRef.current?.focus();
+    }, 0);
+    return () => document.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q0Visible, q0Step, engineState?.q0Status, engineState?.routeStatus]);
+
+  useEffect(() => {
+    if (!reviewOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeReview();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    window.setTimeout(() => {
+      const scroll = document.querySelector('.review-screen .step-scroll');
+      if (scroll instanceof HTMLElement) scroll.scrollTop = 0;
+      reviewDialogRef.current?.focus();
+    }, 0);
+    return () => document.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewOpen]);
+
+  useEffect(() => {
+    if (!stagesVisible) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeStagesScreen();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    if (focusStagesOnOpenRef.current) {
+      focusStagesOnOpenRef.current = false;
+      window.setTimeout(() => {
+        const scroll = document.querySelector('.stages-screen .step-scroll');
+        if (scroll instanceof HTMLElement) scroll.scrollTop = 0;
+        stagesDialogRef.current?.focus();
+      }, 0);
+    }
+    return () => document.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stagesVisible]);
+
+  useEffect(() => {
+    if (!storyVisible) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeStory();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    window.setTimeout(() => {
+      const scroll = document.querySelector('.story-screen .step-scroll');
+      if (scroll instanceof HTMLElement) scroll.scrollTop = 0;
+      storyDialogRef.current?.focus();
+    }, 0);
+    return () => document.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storyVisible]);
+
+  useEffect(() => {
+    if (!reviewOpen || !terminalRoute) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+    setReviewHealth({ status: 'checking' });
+    void fetchReviewHealth(controller.signal)
+      .then((health) => {
+        if (!cancelled) setReviewHealth(health);
+      })
+      .catch(() => {
+        if (!cancelled) setReviewHealth({ status: 'unreachable' });
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId);
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [reviewOpen, terminalRoute, healthCheckNonce]);
+
+  useEffect(() => {
+    if (!engineState) return;
+    const snapshotId = buildReviewSnapshotId(engineState);
+    if (
+      savedRealReview
+      && (!snapshotId || savedRealReview.snapshotId !== snapshotId || savedRealReview.questVersion !== quest.version)
+    ) {
+      setSavedRealReview(null);
+      clearStoredRealReview();
+      if (reviewPane === 'realSuccess') setReviewPane('home');
+    }
+    if (
+      engineState.reviewStatus === 'pending'
+      && engineState === stateRef.current
+      && reviewIsPending()
+      && !reviewInFlightRef.current
+    ) {
+      dispatch({ type: 'REVIEW_FAILED' });
+      if (reviewOpen) setReviewPane((pane) => (pane === 'pending' ? 'home' : pane));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engineState, savedRealReview, reviewPane, reviewOpen]);
 
   if (storageStatus === 'incompatible') {
     return (
-      <main className="page-shell">
-        <header className="topbar">
-          <a className="brand" href="#top"><span className="brand-mark" aria-hidden="true">✳</span><span>спаси друга</span></a>
-          <span className="profile-chip">{storageStatusText[storageStatus]}</span>
-        </header>
-        <section className="quest-card storage-block" role="alert">
-          <p className="eyebrow">ЛОКАЛЬНОЕ СОХРАНЕНИЕ</p>
-          <h1 className="compact-title">Версия сценария изменилась</h1>
-          <p>{storageMessage}</p>
-          <p>Чтобы продолжить, удалите старое локальное сохранение. Это действие удалит также связанные фотографии.</p>
-          <button className="danger-button" type="button" onClick={resetLocalData}>Удалить старое сохранение</button>
-        </section>
-      </main>
+      <div className="device-stage">
+        <main className="phone-frame" id="top">
+          <header className="topbar">
+            <a className="brand" href="#top"><span className="brand-mark" aria-hidden="true"><PawIcon /></span><span>спаси друга</span></a>
+            <span className="profile-chip">{storageStatusText[storageStatus]}</span>
+          </header>
+          <div className="screen-scroll">
+            <section className="quest-card storage-block" role="alert">
+              <p className="eyebrow">ЛОКАЛЬНОЕ СОХРАНЕНИЕ</p>
+              <h1 className="compact-title">Версия сценария изменилась</h1>
+              <p>{storageMessage}</p>
+              <p>Чтобы продолжить, удалите старое локальное сохранение. Это действие удалит также связанные фотографии.</p>
+              <button className="danger-button full-button" type="button" onClick={resetLocalData}>Удалить старое сохранение</button>
+            </section>
+          </div>
+        </main>
+      </div>
     );
   }
 
   if (!demoSession) {
     return (
       <MotionConfig reducedMotion="user">
-        <main className="landing-shell page-shell" id="top">
-          <header className="topbar landing-topbar">
-            <a className="brand" href="#top" aria-label="Спаси друга — на главную">
-              <span className="brand-mark" aria-hidden="true">✳</span><span>спаси друга</span>
-            </a>
-            <span className="prototype-pill">ДЕМО-ПРОТОТИП</span>
-          </header>
-
-          <section className="landing-hero" aria-labelledby="landing-title">
-            <div className="landing-copy">
-              <p className="eyebrow">МАЛЕНЬКИЕ ШАГИ · БОЛЬШАЯ ДРУЖБА</p>
-              <h1 id="landing-title">Квест начинается<br />с одного шага</h1>
-              <p className="hero-description">Карта маршрута, задания по шагам и дневник важных моментов — в одном месте.</p>
-              <div className="landing-map-preview" aria-label="Предпросмотр карты квеста">
-                <span className="landing-map-line" aria-hidden="true" />
-                <span className="preview-dot preview-dot-one">Q0</span>
-                <span className="preview-dot preview-dot-two">1</span>
-                <span className="preview-dot preview-dot-three">2</span>
-                <span className="preview-dot preview-dot-four">3</span>
-                <span className="preview-dot preview-dot-five">4</span>
-              </div>
-              <div className="landing-snippets" aria-label="Примеры записей дневника">
-                <motion.article
-                  className="drift-snippet drift-snippet-one"
-                  initial={false}
-                  animate={reducedMotion ? { y: 0, opacity: 0.92 } : { y: [0, -6, 0], opacity: [0.72, 1, 0.72] }}
-                  transition={reducedMotion ? { duration: 0 } : { duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-                ><small>ПРИМЕР ЗАПИСИ</small><strong>Костя и Бьянка завершили знакомство!</strong></motion.article>
-                <motion.article
-                  className="drift-snippet drift-snippet-two"
-                  initial={false}
-                  animate={reducedMotion ? { y: 0, opacity: 0.9 } : { y: [0, 5, 0], opacity: [0.8, 0.55, 0.8] }}
-                  transition={reducedMotion ? { duration: 0 } : { duration: 8, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
-                ><small>ПРИМЕР СТИКЕРА</small><strong>Первая попытка — лоток установлен</strong></motion.article>
-              </div>
+        <div className="device-stage">
+          <main className="phone-frame landing-shell" id="top">
+            <header className="topbar landing-topbar">
+              <a className="brand" href="#top" aria-label="Спаси друга — на главную">
+                <span className="brand-mark" aria-hidden="true"><PawIcon /></span><span>спаси друга</span>
+              </a>
+              <span className="prototype-pill">ДЕМО-ПРОТОТИП</span>
+            </header>
+            <div className="screen-scroll landing-scroll">
+              <section className="landing-hero" aria-labelledby="landing-title">
+                <div className="landing-copy">
+                  <p className="eyebrow">МАЛЕНЬКИЕ ШАГИ · БОЛЬШАЯ ДРУЖБА</p>
+                  <h1 id="landing-title">Квест начинается<br />с одного шага</h1>
+                  <p className="hero-description">Карта маршрута, задания по шагам и дневник маленьких открытий.</p>
+                </div>
+                <form className="demo-login-card" onSubmit={enterDemo} aria-labelledby="login-title">
+                  <p className="eyebrow">ЛОКАЛЬНЫЙ РЕЖИМ</p>
+                  <h2 id="login-title">Войти в демо</h2>
+                  <p>Укажите любые тестовые данные. Они не отправляются на сервер, а пароль сразу забывается.</p>
+                  <label className="field">Электронная почта
+                    <input type="email" autoComplete="off" required value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} placeholder="name@example.com" />
+                  </label>
+                  <label className="field">Пароль для демонстрации
+                    <input type="password" autoComplete="new-password" required value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} placeholder="Любой набор символов" />
+                  </label>
+                  <button className="primary-button full-button" type="submit">Открыть карту <span aria-hidden="true">→</span></button>
+                  <small>Это не настоящая регистрация: учётной записи и облачной синхронизации нет.</small>
+                </form>
+              </section>
+              <div className="landing-disclaimer">Учебный сценарий · синтетические данные · ветеринарный протокол не подключён</div>
             </div>
-            <form className="demo-login-card" onSubmit={enterDemo} aria-labelledby="login-title">
-              <span className="login-sparkle" aria-hidden="true">✦</span>
-              <p className="eyebrow">ЛОКАЛЬНЫЙ РЕЖИМ</p>
-              <h2 id="login-title">Войти в демо</h2>
-              <p>Укажите любые тестовые данные. Они не отправляются на сервер, а пароль сразу забывается.</p>
-              <label>Электронная почта
-                <input type="email" autoComplete="off" required value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} placeholder="name@example.com" />
-              </label>
-              <label>Пароль для демонстрации
-                <input type="password" autoComplete="new-password" required value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} placeholder="Любой набор символов" />
-              </label>
-              <button className="primary-button full-button" type="submit">Открыть карту <span aria-hidden="true">→</span></button>
-              <small>Это не настоящая регистрация: учётной записи, облачной синхронизации и передачи данных нет.</small>
-            </form>
-          </section>
-
-          <div className="landing-disclaimer">Учебный сценарий · синтетические данные · ветеринарный протокол не подключён</div>
-        </main>
+          </main>
+        </div>
       </MotionConfig>
     );
   }
 
+  const errorNotice = storageStatus === 'error' ? (
+    <div className="notice notice-error" role="alert">
+      <strong>{storageMessage || 'Изменения не сохранены.'}</strong>
+      {loadBlocked && <button className="text-button" type="button" onClick={() => window.location.reload()}>Повторить чтение</button>}
+    </div>
+  ) : null;
+  const actionNotice = actionMessage ? <div className="notice" role="status">{actionMessage}</div> : null;
+
   return (
     <MotionConfig reducedMotion="user">
-    <main className="page-shell app-shell" id="top" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label="Спаси друга — на главную">
-          <span className="brand-mark" aria-hidden="true">✳</span>
-          <span>спаси друга</span>
-        </a>
-        <div className="profile-actions">
-          <span className="profile-chip"><span aria-hidden="true">♡</span> {profileName}</span>
-          <button className="text-button logout-button" type="button" onClick={leaveDemo}>Выйти из демо</button>
-        </div>
-      </header>
-
-      <nav className="app-tabs" aria-label="Разделы приложения">
-        <button type="button" className={activeTab === 'home' ? 'app-tab is-active' : 'app-tab'} aria-current={activeTab === 'home' ? 'page' : undefined} onClick={() => setActiveTab('home')}>Главная</button>
-        <button type="button" className={activeTab === 'journal' ? 'app-tab is-active' : 'app-tab'} aria-current={activeTab === 'journal' ? 'page' : undefined} onClick={() => { setStepModalOpen(false); setActiveTab('journal'); }}>Дневник</button>
-      </nav>
-
-      <section className="app-welcome" aria-labelledby="welcome-title">
-        <div className="app-welcome-copy">
-          <p className="eyebrow">ОДИН МАРШРУТ · ШАГ ЗА ШАГОМ</p>
-          <h1 id="welcome-title">Большая дружба<br />начинается с малого</h1>
-          <p className="hero-description">Проходите задания в своём темпе и сохраняйте маленькие победы в дневнике.</p>
-          {engineState?.routeStatus === 'active' && currentStage ? (
-            <button className="primary-button" type="button" onClick={openStepModal}>Открыть текущее задание <span aria-hidden="true">→</span></button>
-          ) : engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') ? (
-            <button className="primary-button" type="button" onClick={() => document.getElementById('final-review-section')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' })}>К итоговому ревью <span aria-hidden="true">→</span></button>
-          ) : (
-            <button className="primary-button" type="button" onClick={() => document.getElementById('q0')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' })}>Продолжить знакомство <span aria-hidden="true">→</span></button>
-          )}
-          <p className="privacy-note"><span aria-hidden="true">⌑</span> Учебный сценарий · экспертная проверка не проведена</p>
-        </div>
-        <div className="hero-art" role="img" aria-label="Иллюстрация: кот рядом с уютным домиком">
-          <div className="sun-orbit" />
-          <div className="plant plant-left"><i /><i /><i /><b /></div>
-          <div className="plant plant-right"><i /><i /><i /><b /></div>
-          <div className="house"><div className="roof" /><div className="house-front"><span className="door" /></div></div>
-          <div className="cat">
-            <span className="cat-ear ear-left" /><span className="cat-ear ear-right" />
-            <span className="cat-face"><i className="eye eye-left" /><i className="eye eye-right" /><i className="nose" /><i className="muzzle" /></span>
-            <span className="cat-body" /><span className="cat-tail" />
-          </div>
-          <span className="sparkle sparkle-one">✦</span><span className="sparkle sparkle-two">✧</span>
-        </div>
-      </section>
-
-      <div className="app-status-row">
-        <div className="status-strip" aria-live="polite">
-          <span className={`save-indicator save-${storageStatus}`} aria-hidden="true" />
-          <span>{storageStatusText[storageStatus]}</span>
-        </div>
-        <span className="storage-caption">Без облачной синхронизации</span>
-      </div>
-      {storageStatus === 'error' && (
-        <div className="notice notice-error" role="alert">
-          <strong>{storageMessage || 'Изменения не сохранены.'}</strong>
-          {loadBlocked && <button className="text-button" type="button" onClick={() => window.location.reload()}>Повторить чтение</button>}
-        </div>
-      )}
-
-      {actionMessage && <div className="notice" role="status">{actionMessage}</div>}
-
-      {activeTab === 'home' && engineState && (
-        <section className="quest-card map-card" aria-labelledby="map-title" data-testid="quest-map">
-          <div className="map-heading">
-            <div>
-              <p className="eyebrow">КАРТА ПУТИ</p>
-              <h2 id="map-title">{quest.title}</h2>
-              <p className="quest-copy">Один доступный маршрут · четыре последовательных шага</p>
-            </div>
-            <span className="quest-icon map-icon" aria-hidden="true">⌂</span>
-          </div>
-          <ol className="map-path" aria-label="Этапы квеста">
-            {mapNodes.map((node, index) => {
-              const statusLabel = node.state === 'current' ? 'Сейчас' : node.state === 'passed' ? 'Пройдено' : node.state === 'stopped' ? 'Остановлено' : 'Закрыто';
-              const marker = node.state === 'passed' ? '✓' : node.state === 'locked' ? '⌑' : node.id === 'Q0' ? 'Q0' : String(node.number ?? '');
-              const nodeBody = (
-                <>
-                  <span className="map-node-marker" aria-hidden="true">{marker}</span>
-                  <span className="map-node-detail">
-                    <strong>{node.title}</strong>
-                    <span>{node.summary}</span>
-                    <em>{statusLabel}</em>
-                  </span>
-                </>
-              );
-              return (
-                <li className={`map-node map-node-${node.state}`} key={node.id} style={{ '--map-index': index } as CSSProperties}>
-                  {node.action ? (
-                    <motion.button
-                      className="map-node-button"
-                      type="button"
-                      aria-label={node.id === 'Q0' ? 'Перейти к знакомству Q0' : `Открыть задание: ${node.title}`}
-                      onClick={node.action}
-                      animate={node.state === 'current' && !reducedMotion ? { opacity: [1, 0.82, 1] } : undefined}
-                      transition={node.state === 'current' && !reducedMotion ? { duration: 3.8, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
-                    >{nodeBody}</motion.button>
-                  ) : <div className="map-node-static" role="group" tabIndex={0} aria-label={`${node.title}. ${statusLabel}. ${node.summary}`}>{nodeBody}</div>}
-                </li>
-              );
-            })}
-          </ol>
-          <p className="map-footnote">Будущие шаги откроются по порядку. Карта показывает статус, но сама не выбирает задания.</p>
-          <p className="ai-boundary-note">ИИ не выбирает задания и не меняет прогресс. В будущем он может появиться только в финальном ревью; сейчас реальных вызовов нет.</p>
-        </section>
-      )}
-
-      {activeTab === 'home' && engineState && engineState.routeStatus === 'not_started' && (
-        <section className="quest-card flow-card" id="q0" aria-labelledby="q0-title">
-          <div className="quest-heading">
-            <div>
-              <p className="eyebrow">Q0 · ЗНАКОМСТВО</p>
-              <h2 id="q0-title">Перед началом</h2>
-            </div>
-            <span className="quest-icon" aria-hidden="true">♡</span>
-          </div>
-          <p className="quest-copy">Имя и кличку можно пропустить. Проверка применимости и безопасности обязательна.</p>
-          {engineState.q0Status === 'needs_clarification' && (
-            <div className="notice notice-warn" role="status">
-              Пока не хватает уверенного ответа. Уточните его или остановите маршрут — задание не начнётся.
-            </div>
-          )}
-
-          {q0Step === 'applicability' ? (
-            <div className="form-stack">
-              <fieldset className="choice-group">
-                <legend>Какой вариант подходит вашей ситуации?</legend>
-                <label className="choice-card">
-                  <input type="radio" name="applicability" value="applicable" checked={applicabilityDraft === 'applicable'} onChange={() => setApplicabilityDraft('applicable')} />
-                  <span><strong>Профилактическое знакомство или ситуацию уже оценил ветеринар</strong><small>Подходит для учебного маршрута по текущему черновику.</small></span>
-                </label>
-                <label className="choice-card">
-                  <input type="radio" name="applicability" value="not_applicable" checked={applicabilityDraft === 'not_applicable'} onChange={() => setApplicabilityDraft('not_applicable')} />
-                  <span><strong>Есть проблема, которую ещё не оценил ветеринар</strong><small>Поведенческий маршрут не запускается.</small></span>
-                </label>
-                <label className="choice-card">
-                  <input type="radio" name="applicability" value="unknown" checked={applicabilityDraft === 'unknown'} onChange={() => setApplicabilityDraft('unknown')} />
-                  <span><strong>Не уверен(а)</strong><small>Мне нужно сначала уточнить, подходит ли маршрут.</small></span>
-                </label>
-              </fieldset>
-
-              <div className="optional-profile">
-                <p className="form-label">Необязательная карточка</p>
-                <label>Ваше имя <span>можно пропустить</span>
-                  <input value={profileDraft.ownerName} maxLength={80} onChange={(event) => setProfileDraft({ ...profileDraft, ownerName: event.target.value })} placeholder="Например, Саша" />
-                </label>
-                <label>Кличка питомца <span>можно пропустить</span>
-                  <input value={profileDraft.petName} maxLength={80} onChange={(event) => setProfileDraft({ ...profileDraft, petName: event.target.value })} placeholder="Например, Мята" />
-                </label>
-              </div>
-              <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={submitApplicability}>
-                {applicabilityDraft === 'applicable' ? 'Сохранить и продолжить' : 'Подтвердить ответ'} <span aria-hidden="true">→</span>
-              </button>
-            </div>
-          ) : (
-            <div className="form-stack">
-              <fieldset className="choice-group">
-                <legend>Нет ли сейчас причины срочно обратиться за помощью?</legend>
-                <p className="field-hint">Этот прототип не оценивает здоровье. Если вы сомневаетесь, остановитесь и свяжитесь с ветеринарной клиникой.</p>
-                <label className="choice-card">
-                  <input type="radio" name="safety" value="clear" checked={safetyDraft === 'clear'} onChange={() => setSafetyDraft('clear')} />
-                  <span><strong>Сейчас нет такой причины</strong><small>Я готов(а) посмотреть учебный маршрут.</small></span>
-                </label>
-                <label className="choice-card">
-                  <input type="radio" name="safety" value="risk_reported" checked={safetyDraft === 'risk_reported'} onChange={() => setSafetyDraft('risk_reported')} />
-                  <span><strong>Есть причина или я сомневаюсь</strong><small>Остановить маршрут и обратиться за помощью.</small></span>
-                </label>
-                <label className="choice-card">
-                  <input type="radio" name="safety" value="unknown" checked={safetyDraft === 'unknown'} onChange={() => setSafetyDraft('unknown')} />
-                  <span><strong>Не знаю</strong><small>Не переходить к заданию до уточнения.</small></span>
-                </label>
-              </fieldset>
-              <div className="button-row">
-                <button className="outline-button" type="button" onClick={() => setEditingApplicability(true)}>Назад</button>
-                <button className="primary-button" type="button" disabled={!canInteract} onClick={submitSafety}>
-                  Подтвердить ответ <span aria-hidden="true">→</span>
-                </button>
-              </div>
-            </div>
-          )}
-          <p className="draft-warning">Учебный прототип · сценарий — исследовательский черновик, не ветеринарный протокол.</p>
-        </section>
-      )}
-
-      {activeTab === 'home' && engineState && engineState.routeStatus === 'active' && (
-        <>
-          {currentStage && stepModalOpen && (
-            <AnimatePresence initial={false}>
-            <motion.div
-              className="step-modal-backdrop"
-              initial={reducedMotion ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.18 }}
-              onMouseDown={(event) => { if (event.target === event.currentTarget) closeStepModal(); }}
-            >
+      <div className="device-stage">
+        <main className="phone-frame app-shell" id="top" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
+          {stepOpen ? (
             <motion.section
-              className="step-dialog"
-              role="dialog"
-              aria-modal="true"
+              key="step-screen"
+              className="step-screen"
               aria-labelledby="active-task-title"
               tabIndex={-1}
               ref={stepDialogRef}
               data-testid="step-modal"
-              initial={reducedMotion ? false : { opacity: 0, y: 22, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.99 }}
-              transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 280, damping: 27 }}
+              data-step-view={stepView.kind}
+              initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
             >
-              <div className="step-dialog-toolbar">
-                <span>ШАГ {stageOrder.indexOf(currentStage.id) + 1} ИЗ 4</span>
-                <button className="dialog-close" type="button" aria-label="Закрыть задание" onClick={closeStepModal}>×</button>
-              </div>
-              <div className="step-dialog-scroll">
-              <section className="quest-card flow-card active-task" aria-labelledby="active-task-title">
-              <div className="quest-heading">
-                <div>
-                  <p className="eyebrow">{currentStage.id} · УЧЕБНЫЙ ЧЕРНОВИК</p>
-                  <h2 id="active-task-title">{currentStage.title}</h2>
-                </div>
-                <span className="task-number">{stageOrder.indexOf(currentStage.id) + 1} / 4</span>
-              </div>
-
-              <div className="notice notice-warn">
-                Этот экран показывает механику приложения. Текст этапа взят из исследовательского черновика и не подтверждён ветеринарным специалистом.
-              </div>
-              <div className="task-section">
-                <p className="section-label">Черновое действие</p>
-                <p>{currentStage.draftContent.instruction}</p>
-                <p className="field-hint">Для этой демонстрации отметка ниже означает только действие владельца, а не результат для питомца.</p>
-                <button
-                  className={engineState.actionRecorded ? 'outline-button action-done' : 'outline-button'}
-                  type="button"
-                  disabled={!canInteract || engineState.actionRecorded}
-                  onClick={() => dispatch({ type: 'ACTION_RECORDED', stageId: currentStage.id })}
-                >
-                  {engineState.actionRecorded ? 'Действие записано' : 'Отметить действие владельца'}
+              <header className="step-toolbar">
+                <button className="back-button" type="button" aria-label="Назад к карте" onClick={closeStepModal}>
+                  <BackIcon />
+                  <span>Назад</span>
                 </button>
-              </div>
+                <span className="step-meta">Шаг {currentStageNumber} из 4</span>
+                <button
+                  className="step-stop-button"
+                  type="button"
+                  aria-label="Остановить маршрут"
+                  disabled={!canInteract || engineState?.routeStatus !== 'active'}
+                  onClick={() => dispatch({ type: 'STOP_REQUESTED' })}
+                >Стоп</button>
+              </header>
 
-              <div className="task-section">
-                <p className="section-label">Зачем это в черновике</p>
-                <p>{currentStage.draftContent.rationale}</p>
-              </div>
-
-              <div className="task-section criterion-box">
-                <p className="section-label">Критерий</p>
-                <p>{currentStage.draftContent.criterion}</p>
-                <small>Порог освоения навыка не настроен. Его статус останется «неизвестно».</small>
-              </div>
-
-              <div className="task-section">
-                <div className="section-heading-row">
-                  <div>
-                    <p className="section-label">Свидетельства из черновика</p>
-                    <p className="field-hint">Неизвестное остаётся неизвестным и не считается отрицательным результатом.</p>
-                  </div>
-                  <span className="evidence-count">{engineState.evidenceKinds.length} записано</span>
-                </div>
-                <div className="evidence-list">
-                  {currentStage.candidateEvidenceKinds.map((kind, evidenceIndex) => {
-                    const known = engineState.evidenceKinds.includes(kind);
-                    const unknown = engineState.unknownEvidenceKinds.includes(kind);
-                    const existingPhoto = currentStagePhotos.find((photo) => photo.evidenceKind === kind);
-                    const isPhoto = photoKinds.has(kind);
-                    const needsText = textEvidenceKinds.has(kind);
-                    const draftKey = `${currentStage.id}:${kind}`;
-                    return (
-                              <motion.div
-                        className="evidence-item"
-                        data-testid={`evidence-${kind}`}
-                        key={kind}
-                        initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={reducedMotion ? { duration: 0 } : { delay: evidenceIndex * 0.055, duration: 0.22 }}
-                      >
-                        <div className="evidence-title-row">
-                          <strong>{evidenceLabels[kind]}</strong>
-                          <span className={known ? 'evidence-status evidence-status-known' : unknown ? 'evidence-status' : 'evidence-status'}>
-                            {known ? 'Записано' : unknown ? 'Неизвестно' : 'Не записано'}
-                          </span>
-                        </div>
-                        {isPhoto ? (
-                          existingPhoto ? (
-                            <figure className="photo-preview">
-                              {photoUrls[existingPhoto.id] && <img src={photoUrls[existingPhoto.id]} alt={evidenceLabels[kind]} />}
-                              <figcaption>Сохранено локально · {existingPhoto.fileName}</figcaption>
-                            </figure>
-                          ) : (
-                            <>
-                              <label className="file-button">
-                                <span>Добавить фото</span>
-                                <input
-                                  type="file"
-                                  accept="image/jpeg,image/png,image/webp"
-                                  aria-label={`Добавить: ${evidenceLabels[kind]}`}
-                                  disabled={!canInteract}
-                                  onChange={(event) => {
-                                    uploadPhoto(currentStage.id, kind, event.currentTarget.files?.[0]);
-                                    event.currentTarget.value = '';
-                                  }}
-                                />
-                              </label>
-                              <small className="field-hint">JPG, PNG или WebP · до 10 МБ. Используйте синтетические изображения; не фотографируйте кошку во время туалета. Фото не отправляется в сеть.</small>
-                            </>
-                          )
-                        ) : known ? (
-                          <p className="evidence-value">{lastEvidenceValue(engineState, kind)}</p>
-                        ) : needsText ? (
-                          <div className="evidence-input-group">
-                            <label className="visually-hidden" htmlFor={`evidence-${kind}`}>{evidenceLabels[kind]}</label>
-                            <textarea
-                              id={`evidence-${kind}`}
-                              rows={2}
-                              maxLength={500}
-                              value={evidenceDrafts[draftKey] ?? ''}
-                              disabled={!canInteract}
-                              placeholder="Короткая запись. Укажите только то, что известно."
-                              onChange={(event) => setEvidenceDrafts({ ...evidenceDrafts, [draftKey]: event.target.value })}
-                            />
-                            <div className="button-row evidence-actions">
-                              <button className="outline-button" type="button" disabled={!canInteract || !evidenceDrafts[draftKey]?.trim()} onClick={() => recordEvidence(currentStage.id, kind, evidenceDrafts[draftKey])}>Сохранить запись</button>
-                              <button className="text-button" type="button" disabled={!canInteract} onClick={() => recordEvidence(currentStage.id, kind, 'Пока неизвестно', true)}>Пока неизвестно</button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="button-row evidence-actions">
-                            <button className="outline-button" type="button" disabled={!canInteract || known} onClick={() => recordEvidence(currentStage.id, kind, 'Отмечено владельцем')}>Добавить учебную отметку</button>
-                            <button className="text-button" type="button" disabled={!canInteract || unknown} onClick={() => recordEvidence(currentStage.id, kind, 'Пока неизвестно', true)}>Пока неизвестно</button>
-                          </div>
-                        )}
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {engineState.stageStatus === 'observing' && engineState.waitUntil !== null && (
-                <div className="notice notice-warn" role="status">
-                  Ожидание сохранено до {friendlyTime(engineState.waitUntil)}. Ранняя проверка не считается неуспехом.
-                  <button className="text-button" type="button" onClick={() => dispatch({ type: 'WAIT_TICKED', stageId: currentStage.id })}>Проверить ожидание</button>
-                </div>
-              )}
-              {engineState.stageStatus === 'awaiting_evidence' && (
-                <div className="notice notice-warn" role="status">Этап остаётся открытым. Добавьте недостающее известное свидетельство или оставьте его неизвестным.</div>
-              )}
-              {engineState.stageStatus === 'awaiting_policy' && (
-                <div className="notice notice-warn" role="status">Дальнейший переход не настроен и не будет выбран автоматически.</div>
-              )}
-
-              <div className="educational-policy-note">
-                <strong>Демонстрационный переход</strong>
-                <span>Проверяет только наличие отметок из черновика. Это тестовый порог, он не оценивает навык и не является рекомендацией.</span>
-              </div>
-              <button
-                className="primary-button full-button"
-                type="button"
-                disabled={!canInteract || !engineState.actionRecorded || currentStage.candidateEvidenceKinds.some((kind) => !engineState.evidenceKinds.includes(kind))}
-                onClick={() => continueEducationalStage(currentStage.id)}
+              <div
+                className="step-body"
+                {...(stepView.kind === 'evidence' ? { 'data-testid': `evidence-${stepView.evidenceKind}` } : {})}
               >
-                Продолжить учебный маршрут <span aria-hidden="true">→</span>
-              </button>
-              <p className="transition-hint">Для обычного перехода нужны действие владельца и все кандидатные свидетельства. Остановка доступна всегда.</p>
-              <div className="safety-bar" role="note">
-                <p>Если появилась срочная причина обратиться за помощью, остановите маршрут и свяжитесь с ветеринарной клиникой.</p>
-                <button className="danger-button" type="button" disabled={!canInteract} onClick={() => dispatch({ type: 'SAFETY_CHECKED', safety: 'risk_reported' })}>Нужна помощь — остановить</button>
-              </div>
-              <button className="text-button stop-link" type="button" disabled={!canInteract} onClick={() => dispatch({ type: 'STOP_REQUESTED' })}>Остановить маршрут</button>
-              </section>
+                <div className="step-scroll">
+                  <motion.div
+                    key={stepViewKey}
+                    className="step-view-transition"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                  {stepView.kind === 'result' && stepResult ? (
+                    <div className="step-content step-center">
+                      {errorNotice}
+                      {actionNotice}
+                      <span className="result-badge" aria-hidden="true"><CheckIcon /></span>
+                      <h1 id="active-task-title">Шаг пройден</h1>
+                      <p className="step-lead">{stepResult.stageTitle}</p>
+                      <p className="result-note">Глава пройдена — этот момент уже в дневнике.</p>
+                      <button className="text-button result-diary-link" type="button" onClick={openJournalFromResult}>Открыть дневник</button>
+                    </div>
+                  ) : stepView.kind === 'retry' ? (
+                    <div className="step-content step-center">
+                      {errorNotice}
+                      {actionNotice}
+                      <span className="result-badge result-badge-stopped" aria-hidden="true">!</span>
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
+                      <h1 id="active-task-title">Нужно уточнить</h1>
+                      <p className="step-lead">Попробуйте пройти шаг ещё раз.</p>
+                    </div>
+                  ) : stepView.kind === 'action' && currentStage ? (
+                    <div className="step-content">
+                      {errorNotice}
+                      {actionNotice}
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · учебный черновик</p>
+                      <h1 id="active-task-title">{currentStage.title}</h1>
+                      <StepNoteCard key={`${currentStage.id}:action`} stepId={currentStage.id} />
+                      <p className="step-lead">{currentStage.draftContent.instruction}</p>
+                    </div>
+                  ) : stepView.kind === 'evidence' && currentStage ? (
+                    <div className="step-content">
+                      {errorNotice}
+                      {actionNotice}
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · свидетельство {stepView.position} из {stepView.total}</p>
+                      <h1 id="active-task-title">{evidenceLabels[stepView.evidenceKind]}</h1>
+                      <StepNoteCard
+                        key={`${currentStage.id}:evidence:${stepView.evidenceKind}`}
+                        stepId={currentStage.id}
+                        evidenceKind={stepView.evidenceKind}
+                      />
+                      {photoKinds.has(stepView.evidenceKind) ? (
+                        <div className="upload-zone">
+                          <CameraIcon />
+                          <span>JPG, PNG или WebP · до 10 МБ</span>
+                        </div>
+                      ) : textEvidenceKinds.has(stepView.evidenceKind) ? (
+                        <div className="evidence-input-group">
+                          <label className="visually-hidden" htmlFor={`evidence-${stepView.evidenceKind}`}>
+                            {evidenceLabels[stepView.evidenceKind]}
+                          </label>
+                          <textarea
+                            id={`evidence-${stepView.evidenceKind}`}
+                            rows={4}
+                            maxLength={500}
+                            value={evidenceDrafts[`${currentStage.id}:${stepView.evidenceKind}`] ?? ''}
+                            disabled={!canInteract}
+                            placeholder="Короткая запись"
+                            onChange={(event) => setEvidenceDrafts({
+                              ...evidenceDrafts,
+                              [`${currentStage.id}:${stepView.evidenceKind}`]: event.target.value,
+                            })}
+                          />
+                        </div>
+                      ) : (
+                        <div className="mark-zone" aria-hidden="true"><CheckIcon /></div>
+                      )}
+                      {!unknownEvidenceKinds.includes(stepView.evidenceKind) && (
+                        <button
+                          className="text-button unknown-button"
+                          type="button"
+                          disabled={!canInteract}
+                          onClick={() => recordEvidence(currentStage.id, stepView.evidenceKind, 'Пока неизвестно', true)}
+                        >Пока неизвестно</button>
+                      )}
+                    </div>
+                  ) : stepView.kind === 'observing' && engineState && engineState.waitUntil !== null ? (
+                    <div className="step-content step-center">
+                      {errorNotice}
+                      {actionNotice}
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · ожидание</p>
+                      <h1 id="active-task-title">Ожидание</h1>
+                      <p className="step-lead">Проверьте в {friendlyTime(engineState.waitUntil)}</p>
+                    </div>
+                  ) : stepView.kind === 'awaiting_policy' ? (
+                    <div className="step-content step-center">
+                      {errorNotice}
+                      {actionNotice}
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4</p>
+                      <h1 id="active-task-title">Переход не настроен</h1>
+                      <p className="step-lead">Учебное правило для шага пока не задано.</p>
+                    </div>
+                  ) : stepView.kind === 'awaiting_evidence' && stepView.hasMissingKnown ? (
+                    <div className="step-content step-center">
+                      {errorNotice}
+                      {actionNotice}
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
+                      <h1 id="active-task-title">Не хватает свидетельств</h1>
+                      <p className="step-lead">Подтвердите отмеченные «неизвестно».</p>
+                    </div>
+                  ) : (
+                    <div className="step-content step-center">
+                      {errorNotice}
+                      {actionNotice}
+                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
+                      <h1 id="active-task-title">Проверка шага</h1>
+                      <p className="step-lead">{stepView.kind === 'check' && stepView.ready ? 'Шаг готов. Можно продолжить.' : 'Шаг готов. Проверьте его.'}</p>
+                    </div>
+                  )}
+                  </motion.div>
+                </div>
+
+                <footer className="step-footer">
+                  {stepView.kind === 'result' && stepResult ? (
+                    stepResult.nextStageId ? (
+                      <button
+                        className="primary-button full-button"
+                        type="button"
+                        onClick={() => { setStepResult(null); setEvidenceRevisit(false); }}
+                      >Следующий шаг <span aria-hidden="true">→</span></button>
+                    ) : (
+                      <button
+                        className="primary-button full-button"
+                        type="button"
+                        onClick={() => { returnFocusIdRef.current = 'open-review-button'; closeStepModal(); }}
+                      >К итогу <span aria-hidden="true">→</span></button>
+                    )
+                  ) : stepView.kind === 'retry' && currentStage ? (
+                    <button
+                      className="primary-button full-button"
+                      type="button"
+                      onClick={() => setRetryDismissedFor(currentStage.id)}
+                    >Попробовать снова</button>
+                  ) : stepView.kind === 'action' && currentStage ? (
+                    <button
+                      className="primary-button full-button"
+                      type="button"
+                      disabled={!canInteract}
+                      onClick={() => dispatch({ type: 'ACTION_RECORDED', stageId: currentStage.id })}
+                    >Отметить действие</button>
+                  ) : stepView.kind === 'evidence' && currentStage ? (
+                    photoKinds.has(stepView.evidenceKind) ? (
+                      <label className="primary-button full-button file-primary-button">
+                        Добавить фото
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          aria-label={`Добавить: ${evidenceLabels[stepView.evidenceKind]}`}
+                          disabled={!canInteract}
+                          onChange={(event) => {
+                            uploadPhoto(currentStage.id, stepView.evidenceKind, event.currentTarget.files?.[0]);
+                            event.currentTarget.value = '';
+                          }}
+                        />
+                      </label>
+                    ) : textEvidenceKinds.has(stepView.evidenceKind) ? (
+                      <button
+                        className="primary-button full-button"
+                        type="button"
+                        disabled={!canInteract || !evidenceDrafts[`${currentStage.id}:${stepView.evidenceKind}`]?.trim()}
+                        onClick={() => recordEvidence(currentStage.id, stepView.evidenceKind, evidenceDrafts[`${currentStage.id}:${stepView.evidenceKind}`])}
+                      >Сохранить и далее</button>
+                    ) : (
+                      <button
+                        className="primary-button full-button"
+                        type="button"
+                        disabled={!canInteract}
+                        onClick={() => recordEvidence(currentStage.id, stepView.evidenceKind, 'Отмечено владельцем')}
+                      >Отметить</button>
+                    )
+                  ) : stepView.kind === 'observing' && currentStage ? (
+                    <button
+                      className="primary-button full-button"
+                      type="button"
+                      disabled={!canInteract}
+                      onClick={() => dispatch({ type: 'WAIT_TICKED', stageId: currentStage.id })}
+                    >Проверить ожидание</button>
+                  ) : stepView.kind === 'awaiting_policy' ? (
+                    <button className="primary-button full-button" type="button" onClick={closeStepModal}>К карте</button>
+                  ) : stepView.kind === 'awaiting_evidence' && stepView.hasMissingKnown && currentStage ? (
+                    <button
+                      className="primary-button full-button"
+                      type="button"
+                      disabled={!canInteract}
+                      onClick={() => setEvidenceRevisit(true)}
+                    >Добавить свидетельства</button>
+                  ) : currentStage ? (
+                    <button
+                      className="primary-button full-button"
+                      type="button"
+                      disabled={!canInteract}
+                      onClick={() => (
+                        stepView.kind === 'check' && stepView.ready
+                          ? finishStageAssessment(currentStage.id)
+                          : checkStage(currentStage.id)
+                      )}
+                    >{stepView.kind === 'check' && stepView.ready ? 'Продолжить' : 'Проверить шаг'}</button>
+                  ) : null}
+                  <button
+                    className="danger-button step-help-button full-button"
+                    type="button"
+                    disabled={!canInteract}
+                    onClick={() => dispatch({ type: 'SAFETY_CHECKED', safety: 'risk_reported' })}
+                  >Нужна помощь — остановить маршрут</button>
+                </footer>
               </div>
             </motion.section>
-            </motion.div>
-            </AnimatePresence>
-          )}
-        </>
-      )}
-
-      {activeTab === 'home' && engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
-        <section className="quest-card flow-card outcome-card" aria-labelledby="outcome-title">
-          <p className="eyebrow">ИТОГ МАРШРУТА</p>
-          <h2 id="outcome-title">{engineState.routeStatus === 'completed' ? 'Учебный маршрут завершён' : 'Маршрут остановлен'}</h2>
-          <div className="outcome-grid">
-            <div><span>Маршрут</span><strong>{engineState.routeStatus === 'completed' ? 'Завершён' : 'Остановлен'}</strong></div>
-            <div><span>Навык</span><strong>{engineState.skillStatus === 'unknown' ? 'Неизвестно' : engineState.skillStatus === 'achieved' ? 'Освоен по критерию движка' : engineState.skillStatus === 'partial' ? 'Частичное освоение' : 'Не освоен по критерию движка'}</strong></div>
-            <div><span>Ревью</span><strong>{reviewStatusText[engineState.reviewStatus]}</strong></div>
-          </div>
-          <div className="notice notice-warn">
-            Прохождение этого учебного сценария не подтверждает навык. Достижение не присвоено, поскольку критерий освоения не утверждён.
-          </div>
-          {engineState.stopReason === 'risk_reported' && (
-            <p className="safety-copy">Не ждите фото, таймер или итоговое ревью. Обратитесь в ветеринарную клинику, если считаете, что питомцу нужна срочная помощь.</p>
-          )}
-          {engineState.stopReason === 'not_applicable' && (
-            <p className="safety-copy">По выбранному ответу этот учебный маршрут не подходит. Задание не запускалось.</p>
-          )}
-          {engineState.stopReason === 'user' && <p className="field-hint">Маршрут остановлен по вашему выбору.</p>}
-          <p className="field-hint">Прогресс маршрута и статус навыка не зависят от ревью.</p>
-        </section>
-      )}
-
-      {activeTab === 'home' && engineState && (engineState.routeStatus === 'completed' || engineState.routeStatus === 'stopped') && (
-        <section id="final-review-section" className="quest-card flow-card review-card" aria-labelledby="review-title" data-testid="final-review">
-          <p className="eyebrow">ФИНАЛЬНЫЙ ЭТАП</p>
-          <h2 id="review-title">Итоговое ревью</h2>
-          <p className="quest-copy">Выберите, что показать. Отказ от внешней передачи не меняет маршрут или локальные данные.</p>
-
-          {/* REAL AI PLACEHOLDER: no provider adapter, request, or fallback to a fabricated result exists. */}
-          <div className="review-mode unavailable-review" data-testid="real-review-unavailable">
-            <div>
-              <h3>Реальное ИИ-ревью не подключено</h3>
-              <p><strong>Реальное ИИ-ревью не подключено; данные не отправляются.</strong> Доступ к API не настроен, реальный вызов не проверен. В будущем, только после отдельного согласия, ревью могло бы рассмотреть накопленные фотографии и записи и собрать черновик сильных сторон, зон внимания и неизвестных. Оно не выбирает задания, не меняет прогресс, не присваивает достижение, не диагностирует и не назначает лечение.</p>
-              <p className="field-hint">Внешняя передача может быть включена только после проверки API и отдельного согласия перед отправкой.</p>
-            </div>
-            <span className="status-pill">Не подключено</span>
-          </div>
-
-          <div className="review-choice">
-            <div>
-              <h3>Учебный пример</h3>
-              <p>Показывает формат отчёта на синтетическом наборе критериев и свидетельств. Данные вашего маршрута и фотографии не используются.</p>
-            </div>
-            <div className="button-row">
-              {/* EDUCATIONAL AI PLACEHOLDER: opens a static synthetic example; it never calls a model. */}
-              <button
-                className="primary-button"
-                type="button"
-                disabled={!canInteract || engineState.reviewStatus === 'pending' || Boolean(educationalReview)}
-                onClick={showEducationalReview}
-              >
-                {educationalReview ? 'Учебный пример открыт' : 'Посмотреть учебный пример'}
-              </button>
-              <button
-                className="outline-button"
-                type="button"
-                disabled={!canInteract || engineState.reviewStatus === 'pending' || engineState.reviewStatus === 'declined' || Boolean(educationalReview)}
-                onClick={declineExternalReview}
-              >
-                Не передавать данные
-              </button>
-            </div>
-          </div>
-
-          {engineState.reviewStatus === 'pending' && <p className="notice notice-warn" role="status">Ревью ожидает результата. Повторный запрос заблокирован.</p>}
-          {engineState.reviewStatus === 'declined' && <p className="notice" role="status">Вы отказались от внешней передачи. Маршрут и локальная история сохранены.</p>}
-          {engineState.reviewStatus === 'failed' && <p className="notice notice-warn" role="alert">Ревью завершилось ошибкой. Прогресс маршрута сохранён; можно выбрать учебный пример без передачи данных.</p>}
-
-          {educationalReview && (
-            <motion.article
-              className="review-report"
-              data-testid="educational-review-report"
+          ) : q0Visible ? (
+            <motion.section
+              key="q0-screen"
+              className="step-screen q0-screen"
+              aria-labelledby="q0-title"
+              tabIndex={-1}
+              ref={q0DialogRef}
+              data-testid="q0-screen"
               initial={reducedMotion ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.24 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
             >
-              <div className="review-report-heading">
-                <div>
-                  <p className="eyebrow">{educationalReview.label}</p>
-                  <h3>Пример отчёта по синтетическим данным</h3>
+              <header className="step-toolbar">
+                <button
+                  className="back-button"
+                  type="button"
+                  aria-label={q0Interactive && q0Step === 'safety' ? 'Назад к вопросу применимости' : 'Назад к карте'}
+                  onClick={() => {
+                    if (q0Interactive && q0Step === 'safety') setEditingApplicability(true);
+                    else closeQ0Screen();
+                  }}
+                >
+                  <BackIcon />
+                  <span>Назад</span>
+                </button>
+                <span className="step-meta">{q0Interactive && q0Step === 'safety' ? 'Безопасность' : 'Знакомство'}</span>
+                <span className="step-toolbar-spacer" aria-hidden="true" />
+              </header>
+              <div className="step-body">
+                <div className="step-scroll">
+                  <motion.div
+                    key={q0Interactive ? q0Step : 'summary'}
+                    className="step-view-transition"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <div className={q0Interactive ? 'step-content' : 'step-content step-center'}>
+                      {errorNotice}
+                      {actionNotice}
+                      {!q0Interactive ? (
+                        <>
+                          <span className={engineState?.routeStatus === 'stopped' ? 'result-badge result-badge-stopped' : 'result-badge'} aria-hidden="true">
+                            {engineState?.routeStatus === 'stopped' ? '!' : <CheckIcon />}
+                          </span>
+                          <p className="eyebrow">Q0 · знакомство</p>
+                          <h1 id="q0-title">Знакомство</h1>
+                          <p className="step-lead">
+                            {engineState?.routeStatus === 'stopped' ? 'Маршрут остановлен до начала заданий.' : 'Знакомство пройдено.'}
+                          </p>
+                          <div className="info-lines">
+                            <div><span>Применимость</span><strong>{q0ApplicabilityText}</strong></div>
+                            <div><span>Безопасность</span><strong>{q0SafetyText}</strong></div>
+                            {(engineState?.profile.ownerName || engineState?.profile.petName) && (
+                              <div>
+                                <span>Профиль</span>
+                                <strong>{[engineState?.profile.ownerName, engineState?.profile.petName].filter(Boolean).join(' · ')}</strong>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      ) : q0Step === 'applicability' ? (
+                        <>
+                          <p className="eyebrow">Q0 · знакомство</p>
+                          <h1 id="q0-title">Перед началом</h1>
+                          <StepNoteCard stepId="Q0" />
+                          {engineState?.q0Status === 'needs_clarification' && (
+                            <p className="notice notice-warn" role="status">Нужен более определённый ответ, чтобы начать маршрут.</p>
+                          )}
+                          <fieldset className="choice-group">
+                            <legend>Подходит ли маршрут вашей ситуации?</legend>
+                            <label className="choice-card">
+                              <input type="radio" name="applicability" value="applicable" checked={applicabilityDraft === 'applicable'} onChange={() => setApplicabilityDraft('applicable')} />
+                              <span><strong>Профилактическое знакомство или ситуацию уже оценил ветеринар</strong></span>
+                            </label>
+                            <label className="choice-card">
+                              <input type="radio" name="applicability" value="not_applicable" checked={applicabilityDraft === 'not_applicable'} onChange={() => setApplicabilityDraft('not_applicable')} />
+                              <span><strong>Есть проблема, которую ещё не оценил ветеринар</strong></span>
+                            </label>
+                            <label className="choice-card">
+                              <input type="radio" name="applicability" value="unknown" checked={applicabilityDraft === 'unknown'} onChange={() => setApplicabilityDraft('unknown')} />
+                              <span><strong>Не уверен(а)</strong></span>
+                            </label>
+                          </fieldset>
+                          <div className="optional-profile">
+                            <p className="form-label">Необязательно</p>
+                            <label className="field">Ваше имя <span>можно пропустить</span>
+                              <input value={profileDraft.ownerName} maxLength={80} onChange={(event) => setProfileDraft({ ...profileDraft, ownerName: event.target.value })} placeholder="Например, Саша" />
+                            </label>
+                            <label className="field">Кличка питомца <span>можно пропустить</span>
+                              <input value={profileDraft.petName} maxLength={80} onChange={(event) => setProfileDraft({ ...profileDraft, petName: event.target.value })} placeholder="Например, Мята" />
+                            </label>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <p className="eyebrow">Q0 · безопасность</p>
+                          <h1 id="q0-title">Перед началом</h1>
+                          <StepNoteCard stepId="Q0" />
+                          <fieldset className="choice-group">
+                            <legend>Нет ли сейчас причины срочно обратиться за помощью?</legend>
+                            <p className="field-hint">Если сомневаетесь, остановитесь и свяжитесь с ветеринарной клиникой.</p>
+                            <label className="choice-card">
+                              <input type="radio" name="safety" value="clear" checked={safetyDraft === 'clear'} onChange={() => setSafetyDraft('clear')} />
+                              <span><strong>Сейчас нет такой причины</strong></span>
+                            </label>
+                            <label className="choice-card">
+                              <input type="radio" name="safety" value="risk_reported" checked={safetyDraft === 'risk_reported'} onChange={() => setSafetyDraft('risk_reported')} />
+                              <span><strong>Есть причина или я сомневаюсь</strong></span>
+                            </label>
+                            <label className="choice-card">
+                              <input type="radio" name="safety" value="unknown" checked={safetyDraft === 'unknown'} onChange={() => setSafetyDraft('unknown')} />
+                              <span><strong>Не знаю</strong></span>
+                            </label>
+                          </fieldset>
+                        </>
+                      )}
+                      {q0Interactive && <p className="draft-warning">Учебный черновик · не ветеринарный протокол.</p>}
+                    </div>
+                  </motion.div>
                 </div>
-                <span className="status-pill">ИИ не вызывался</span>
+                <footer className="step-footer">
+                  {!q0Interactive ? (
+                    <button className="primary-button full-button" type="button" onClick={closeQ0Screen}>К карте</button>
+                  ) : (
+                    <button
+                      className="primary-button full-button"
+                      type="button"
+                      disabled={!canInteract}
+                      onClick={q0Step === 'applicability' ? submitApplicability : submitSafety}
+                    >
+                      {q0Step === 'applicability' && applicabilityDraft === 'applicable' ? 'Продолжить' : 'Подтвердить ответ'} <span aria-hidden="true">→</span>
+                    </button>
+                  )}
+                </footer>
               </div>
-              <p className="notice notice-warn">{educationalReview.disclaimer}</p>
-              <p>{educationalReview.summary}</p>
-              <div className="review-sections">
-                <section aria-labelledby="review-strengths-title">
-                  <h4 id="review-strengths-title">Сильные стороны</h4>
-                  {educationalReview.strengths.length > 0 ? <ul>{educationalReview.strengths.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
-                </section>
-                <section aria-labelledby="review-improvements-title">
-                  <h4 id="review-improvements-title">Зоны для внимания</h4>
-                  {educationalReview.improvements.length > 0 ? <ul>{educationalReview.improvements.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
-                </section>
-                <section aria-labelledby="review-unknowns-title">
-                  <h4 id="review-unknowns-title">Неизвестные данные</h4>
-                  {educationalReview.unknowns.length > 0 ? <ul>{educationalReview.unknowns.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
-                </section>
+            </motion.section>
+          ) : storyVisible ? (
+            <motion.section
+              key="story-screen"
+              className="step-screen story-screen"
+              aria-labelledby="story-title"
+              tabIndex={-1}
+              ref={storyDialogRef}
+              data-testid="quest-story"
+              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            >
+              <header className="step-toolbar">
+                <button
+                  className="back-button"
+                  type="button"
+                  aria-label={storyOrigin === 'stages' ? 'Назад к этапам' : 'Назад к карте пути'}
+                  onClick={closeStory}
+                >
+                  <BackIcon />
+                  <span>Назад</span>
+                </button>
+                <span className="step-meta">История</span>
+                <span className="step-toolbar-spacer" aria-hidden="true" />
+              </header>
+              <div className="step-body">
+                <div className="step-scroll">
+                  <motion.div
+                    key="story-view"
+                    className="step-view-transition"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <div className="step-content step-center story-content">
+                      {errorNotice}
+                      {actionNotice}
+                      <QuestStoryCard />
+                    </div>
+                  </motion.div>
+                </div>
+                <footer className="step-footer">
+                  <button className="primary-button full-button" type="button" onClick={continueQuestStory}>
+                    {storyContinueLabel} <span aria-hidden="true">→</span>
+                  </button>
+                </footer>
               </div>
-              <p className="field-hint">Статусы разделов получены из проверенных статусов критериев. Структурная проверка не доказывает истинность распознавания.</p>
-            </motion.article>
+            </motion.section>
+          ) : stagesVisible && engineState ? (
+            <motion.section
+              key="stages-screen"
+              className="step-screen stages-screen"
+              aria-labelledby="stages-title"
+              tabIndex={-1}
+              ref={stagesDialogRef}
+              data-testid="quest-stages"
+              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            >
+              <header className="step-toolbar">
+                <button className="back-button" type="button" aria-label="Назад к карте пути" onClick={() => closeStagesScreen()}>
+                  <BackIcon />
+                  <span>Назад</span>
+                </button>
+                <span className="step-meta">Дружба с лотком</span>
+                <button
+                  id="stages-history-button"
+                  className="stage-history-button"
+                  type="button"
+                  aria-label="Проиграть историю ещё раз"
+                  onClick={openStoryFromStages}
+                >
+                  <BookTabIcon />
+                  <span>История</span>
+                </button>
+              </header>
+              <div className="step-body">
+                <div className="step-scroll">
+                  <motion.div
+                    key={engineState.currentStageId ?? engineState.routeStatus}
+                    className="step-view-transition"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <div className="step-content">
+                      {errorNotice}
+                      <div className="map-head">
+                        <p className="eyebrow">Квест · этапы</p>
+                        <h1 id="stages-title">Дружба с лотком</h1>
+                      </div>
+                      {engineState.routeStatus === 'not_started' && (
+                        <p className="notice notice-warn" role="status">Сначала пройдите Знакомство.</p>
+                      )}
+                      <div className="trail-wrap">
+                        <svg className="trail-line" viewBox="0 0 76 100" preserveAspectRatio="none" aria-hidden="true">
+                          <path className="trail-path" d="M38 0 C 12 12, 64 24, 38 36 C 12 48, 64 60, 38 72 C 12 84, 64 94, 38 100" />
+                        </svg>
+                        <ol className="map-path stage-path" aria-label="Этапы квеста">
+                        {stageNodes.map((node) => {
+                          const locked = node.state === 'locked';
+                          const markerContent = locked
+                            ? <LockIcon />
+                            : node.state === 'passed'
+                              ? <CheckIcon />
+                              : node.state === 'current'
+                                ? <PawIcon />
+                                : node.state === 'stopped' ? '!' : '–';
+                          const marker = (
+                            <motion.span
+                              className={`map-node-marker map-node-marker-${node.state}`}
+                              aria-hidden="true"
+                              animate={node.state === 'current' && !reducedMotion ? { scale: [1, 1.04, 1] } : undefined}
+                              transition={node.state === 'current' && !reducedMotion ? { duration: 3.6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
+                            >
+                              {markerContent}
+                            </motion.span>
+                          );
+                          const detail = locked ? (
+                            <span className="map-node-detail">
+                              <strong>Шаг {node.number}</strong>
+                              <em className="map-node-status map-node-status-locked">{node.statusLabel}</em>
+                            </span>
+                          ) : (
+                            <span className="map-node-detail">
+                              <span className="map-node-kicker">Шаг {node.number}</span>
+                              <strong>{node.title}</strong>
+                              <em className={`map-node-status map-node-status-${node.state}`}>{node.statusLabel}</em>
+                            </span>
+                          );
+                          if (node.state === 'current' && node.action) {
+                            return (
+                              <li className={`map-node map-node-${node.state}`} key={node.id}>
+                                <motion.button
+                                  id={node.buttonId}
+                                  className="map-node-button"
+                                  type="button"
+                                  aria-label={node.ariaLabel}
+                                  onClick={node.action}
+                                  whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                                  transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 28, mass: 0.55 }}
+                                >
+                                  {marker}
+                                  {detail}
+                                </motion.button>
+                              </li>
+                            );
+                          }
+                          return (
+                            <li className={`map-node map-node-${node.state}`} key={node.id}>
+                              <div className="map-node-static">
+                                {marker}
+                                {detail}
+                              </div>
+                            </li>
+                          );
+                        })}
+                        </ol>
+                      </div>
+                    </div>
+                  </motion.div>
+                </div>
+                {engineState.routeStatus === 'not_started' ? (
+                  <footer className="step-footer">
+                    <button
+                      id="stages-q0-button"
+                      className="primary-button full-button"
+                      type="button"
+                      onClick={() => openQ0Screen('stages')}
+                    >К знакомству <span aria-hidden="true">→</span></button>
+                  </footer>
+                ) : terminalRoute ? (
+                  <footer className="step-footer">
+                    <button className="primary-button full-button" type="button" onClick={openOutcomeScreen}>Итог маршрута <span aria-hidden="true">→</span></button>
+                  </footer>
+                ) : null}
+              </div>
+            </motion.section>
+          ) : reviewOpen && terminalRoute && engineState ? (
+            <motion.section
+              key="review-screen"
+              className="step-screen review-screen"
+              aria-labelledby="review-title"
+              tabIndex={-1}
+              ref={reviewDialogRef}
+              data-testid="final-review"
+              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            >
+              <header className="step-toolbar">
+                <button
+                  className="back-button"
+                  type="button"
+                  aria-label={reviewPane === 'home' || reviewPane === 'pending' ? 'Назад к итогу' : 'Назад к режимам ревью'}
+                  onClick={handleReviewBack}
+                >
+                  <BackIcon />
+                  <span>Назад</span>
+                </button>
+                <span className="step-meta">Ревью</span>
+                <span className="step-toolbar-spacer" aria-hidden="true" />
+              </header>
+              <div className="step-body">
+                <div className="step-scroll">
+                  <motion.div
+                    key={reviewPane}
+                    className="step-view-transition"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <div className={reviewPane === 'pending' || reviewPane === 'realError' ? 'step-content step-center' : 'step-content'}>
+                      {errorNotice}
+                      {actionNotice}
+                      {reviewPane === 'home' && (
+                        <>
+                          <p className="eyebrow">Финальный этап</p>
+                          <h1 id="review-title">Итоговое ревью</h1>
+
+                          <div className="review-mode real-review-card" data-testid="real-review-mode">
+                            <div className="review-row">
+                              <h3>Реальное ИИ-ревью (GigaChat)</h3>
+                              <span className={`status-pill ${reviewHealth.status === 'available' ? 'status-pill-available' : 'status-pill-unavailable'}`}>
+                                {reviewHealth.status === 'checking'
+                                  ? 'Проверка…'
+                                  : reviewHealth.status === 'available'
+                                    ? 'GigaChat готов'
+                                    : reviewHealth.status === 'unavailable'
+                                      ? 'Недоступно'
+                                      : 'Сервер недоступен'}
+                              </span>
+                            </div>
+                            {reviewHealth.status === 'checking' && <p role="status">Проверяем доступность сервера…</p>}
+                            {reviewHealth.status === 'available' && (
+                              <p>
+                                {realReportReady
+                                  ? 'Отчёт по вашему маршруту готов и сохранён на устройстве.'
+                                  : 'Разбор свидетельств через GigaChat. Данные уйдут только после отдельного согласия.'}
+                              </p>
+                            )}
+                            {reviewHealth.status === 'unavailable' && <p role="status">Недоступно: серверный ИИ не настроен.</p>}
+                            {reviewHealth.status === 'unreachable' && <p role="alert">Сервер ревью недоступен. Проверьте, что сервер запущен.</p>}
+                            {(reviewHealth.status === 'unavailable' || reviewHealth.status === 'unreachable') && (
+                              <button className="text-button" type="button" onClick={() => setHealthCheckNonce((value) => value + 1)}>Проверить снова</button>
+                            )}
+                            <div className="button-row">
+                              {realReportReady ? (
+                                <>
+                                  <button className="primary-button" type="button" disabled={!canInteract} onClick={() => setReviewPane('realSuccess')}>Открыть отчёт</button>
+                                  {reviewHealth.status === 'available' && (
+                                    <button className="outline-button" type="button" disabled={!canInteract} onClick={() => setReviewPane('consent')}>Запросить заново</button>
+                                  )}
+                                </>
+                              ) : (
+                                <button
+                                  className="primary-button"
+                                  type="button"
+                                  data-testid="start-real-review"
+                                  disabled={!canInteract || reviewHealth.status !== 'available' || engineState.reviewStatus === 'pending'}
+                                  onClick={() => setReviewPane('consent')}
+                                >Реальное ИИ-ревью</button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="review-choice" data-testid="educational-review-mode">
+                            <h3>Учебный пример</h3>
+                            <p>Синтетический отчёт без сети. Ваш маршрут и фото не используются.</p>
+                            <div className="button-row">
+                              {/* EDUCATIONAL AI PLACEHOLDER: opens a static synthetic example; it never calls a model. */}
+                              <button
+                                className="primary-button"
+                                type="button"
+                                disabled={!canInteract || engineState.reviewStatus === 'pending' || Boolean(educationalReview)}
+                                onClick={showEducationalReview}
+                              >
+                                {educationalReview ? 'Учебный пример открыт' : 'Посмотреть учебный пример'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {engineState.reviewStatus === 'pending' && <p className="notice notice-warn" role="status">Ревью ожидает результата. Повторный запрос заблокирован.</p>}
+                          {engineState.reviewStatus === 'declined' && <p className="notice" role="status">Вы отказались от внешней передачи. Маршрут и локальная история сохранены.</p>}
+                          {engineState.reviewStatus === 'failed' && !realReviewError && (
+                            <p className="notice notice-warn" role="alert">Ревью завершилось ошибкой. Прогресс маршрута сохранён; можно повторить.</p>
+                          )}
+                          {engineState.reviewStatus === 'ready' && successfulReview?.data.mode === 'real_ai' && !applicableRealReview && (
+                            <p className="notice notice-warn" role="status">Сохранённый реальный отчёт не найден для текущего сохранения. Можно запросить ревью заново.</p>
+                          )}
+
+                          {educationalReview && (
+                            <motion.article
+                              className="review-report"
+                              data-testid="educational-review-report"
+                              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={reducedMotion ? { duration: 0 } : { duration: 0.24 }}
+                            >
+                              <div className="review-report-heading">
+                                <div>
+                                  <p className="eyebrow">{educationalReview.label}</p>
+                                  <h3>Пример отчёта по синтетическим данным</h3>
+                                </div>
+                                <span className="status-pill">ИИ не вызывался</span>
+                              </div>
+                              <p className="notice notice-warn">{educationalReview.disclaimer}</p>
+                              <p>{educationalReview.summary}</p>
+                              <div className="review-sections">
+                                <section aria-labelledby="review-strengths-title">
+                                  <h4 id="review-strengths-title">Сильные стороны</h4>
+                                  {educationalReview.strengths.length > 0 ? <ul>{educationalReview.strengths.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
+                                </section>
+                                <section aria-labelledby="review-improvements-title">
+                                  <h4 id="review-improvements-title">Зоны для внимания</h4>
+                                  {educationalReview.improvements.length > 0 ? <ul>{educationalReview.improvements.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
+                                </section>
+                                <section aria-labelledby="review-unknowns-title">
+                                  <h4 id="review-unknowns-title">Неизвестные данные</h4>
+                                  {educationalReview.unknowns.length > 0 ? <ul>{educationalReview.unknowns.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом примере раздел пуст.</p>}
+                                </section>
+                              </div>
+                              <p className="field-hint">Статусы разделов получены из проверенных статусов критериев.</p>
+                            </motion.article>
+                          )}
+                        </>
+                      )}
+
+                      {reviewPane === 'consent' && (
+                        <>
+                          <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
+                          <h1 id="review-title">Перед отправкой</h1>
+                          <div className="consent-block">
+                            <p className="section-label">Что уйдёт</p>
+                            <ul className="consent-list">
+                              <li>Версия сценария и статус маршрута.</li>
+                              <li>Критерии оценки и записи-свидетельства.</li>
+                              <li>Фото — до 4, JPEG/PNG/WebP, до 2 МБ; EXIF вырезается.</li>
+                            </ul>
+                          </div>
+                          <div className="consent-block">
+                            <p className="section-label">Что не уйдёт</p>
+                            <ul className="consent-list">
+                              <li>Имя и кличка, профиль.</li>
+                              <li>Полный дневник и события движка.</li>
+                              <li>Почта и пароль.</li>
+                            </ul>
+                          </div>
+                          <p className="field-hint">Отправка только после нажатия кнопки. Прогресс и дневник не изменятся.</p>
+                        </>
+                      )}
+
+                      {reviewPane === 'pending' && (
+                        <>
+                          <span className="review-pending-dot" aria-hidden="true"><PawIcon /></span>
+                          <p className="eyebrow">Реальное ИИ-ревью</p>
+                          <h1 id="review-title" className="review-pending-title">GigaChat анализирует свидетельства…</h1>
+                          <p className="step-lead">Обычно это занимает до минуты. Экран можно закрыть — результат сохранится.</p>
+                        </>
+                      )}
+
+                      {reviewPane === 'realError' && (
+                        <>
+                          <span className="result-badge result-badge-stopped" aria-hidden="true">!</span>
+                          <p className="eyebrow">Реальное ИИ-ревью</p>
+                          <h1 id="review-title">Не удалось получить ревью</h1>
+                          <p className="step-lead">{realReviewError?.message ?? humanReviewErrorMessage('internal_error')}</p>
+                          <p className="field-hint">Прогресс и дневник сохранены. Учебный пример не подставляется автоматически.</p>
+                        </>
+                      )}
+
+                      {reviewPane === 'realSuccess' && applicableRealReview && (
+                        <>
+                          <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
+                          <h1 id="review-title">Разбор готов</h1>
+                          <article className="review-report" data-testid="real-review-report">
+                            <div className="review-report-heading">
+                              <p className="field-hint">Модель: {applicableRealReview.provenance.model} · {formatLatency(applicableRealReview.provenance.latencyMs)}</p>
+                              <span className="status-pill status-pill-available">GigaChat</span>
+                            </div>
+                            <p>{applicableRealReview.report.summary}</p>
+                            <div className="review-sections">
+                              <section aria-labelledby="real-review-strengths-title">
+                                <h4 id="real-review-strengths-title">Сильные стороны</h4>
+                                {applicableRealReview.report.strengths.length > 0 ? <ul>{applicableRealReview.report.strengths.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом отчёте раздел пуст.</p>}
+                              </section>
+                              <section aria-labelledby="real-review-improvements-title">
+                                <h4 id="real-review-improvements-title">Зоны для внимания</h4>
+                                {applicableRealReview.report.improvements.length > 0 ? <ul>{applicableRealReview.report.improvements.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом отчёте раздел пуст.</p>}
+                              </section>
+                              <section aria-labelledby="real-review-unknowns-title">
+                                <h4 id="real-review-unknowns-title">Неизвестные данные</h4>
+                                {applicableRealReview.report.unknowns.length > 0 ? <ul>{applicableRealReview.report.unknowns.map((item) => <li key={item}>{item}</li>)}</ul> : <p>В этом отчёте раздел пуст.</p>}
+                              </section>
+                            </div>
+                            <p className="field-hint">Отчёт не меняет маршрут и навык и не является диагнозом или лечением.</p>
+                            {realStorageNote && <p className="field-hint">{realStorageNote}</p>}
+                          </article>
+                        </>
+                      )}
+                      {reviewPane === 'realSuccess' && !applicableRealReview && (
+                        <>
+                          <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
+                          <h1 id="review-title">Отчёт недоступен</h1>
+                          <p className="step-lead">Сохранение изменилось, поэтому прежний отчёт не показан.</p>
+                        </>
+                      )}
+                    </div>
+                  </motion.div>
+                </div>
+
+                {reviewPane === 'consent' && (
+                  <footer className="step-footer">
+                    <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={() => { void startRealReview(); }}>Отправить и получить разбор</button>
+                    <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={declineExternalReview}>Не передавать данные</button>
+                  </footer>
+                )}
+                {reviewPane === 'realError' && (
+                  <footer className="step-footer">
+                    <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={() => { void startRealReview(); }}>Повторить</button>
+                    <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={declineExternalReview}>Не передавать данные</button>
+                  </footer>
+                )}
+                {reviewPane === 'realSuccess' && applicableRealReview && (
+                  <footer className="step-footer">
+                    <button className="primary-button full-button" type="button" onClick={closeReviewToMap}>К карте</button>
+                    <button className="outline-button full-button" type="button" onClick={() => setReviewPane('home')}>Другие режимы</button>
+                  </footer>
+                )}
+                {reviewPane === 'pending' && (
+                  <footer className="step-footer">
+                    <button className="primary-button full-button" type="button" disabled>GigaChat анализирует…</button>
+                  </footer>
+                )}
+              </div>
+            </motion.section>
+          ) : (
+            <>
+              <header className="topbar">
+                <a className="brand" href="#top" aria-label="Спаси друга — на главную">
+                  <span className="brand-mark" aria-hidden="true"><PawIcon /></span>
+                  <span>спаси друга</span>
+                </a>
+                <div className="profile-actions">
+                  <span className="profile-chip"><span aria-hidden="true">♡</span><span className="profile-chip-name">{profileName}</span></span>
+                  <button className="icon-button logout-button" type="button" aria-label="Выйти из демо" title="Выйти из демо" onClick={leaveDemo}>
+                    <LogoutIcon />
+                  </button>
+                </div>
+              </header>
+
+              <div className="screen-scroll" id="screen-scroll">
+                {errorNotice}
+                {activeTab === 'home' && actionNotice}
+                {activeTab === 'home' && engineState && terminalRoute && homeScreen === 'outcome' ? (
+                  <motion.section
+                    className="outcome-screen"
+                    aria-labelledby="outcome-title"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <p className="eyebrow">Итог маршрута</p>
+                    <h1 id="outcome-title">{engineState.routeStatus === 'completed' ? 'Учебный маршрут завершён' : 'Маршрут остановлен'}</h1>
+                    <div className="outcome-grid">
+                      <div><span>Маршрут</span><strong>{engineState.routeStatus === 'completed' ? 'Завершён' : 'Остановлен'}</strong></div>
+                      <div><span>Навык</span><strong>{skillStatusText[engineState.skillStatus]}</strong></div>
+                    </div>
+                    <p className="outcome-note">{skillStatusNote[engineState.skillStatus]}</p>
+                    {engineState.routeStatus === 'completed' && engineState.stageStatus === 'limit_reached' && (
+                      <p className="outcome-note">Этап завершён без достижения: достигнут учебный лимит попыток.</p>
+                    )}
+                    {stoppedStageId && (
+                      <p className="outcome-note">
+                        Остановлено на шаге {stageOrder.indexOf(stoppedStageId) + 1} «{quest.stages.find((stage) => stage.id === stoppedStageId)?.title}».
+                      </p>
+                    )}
+                    {engineState.routeStatus === 'stopped' && !stoppedStageId && (
+                      <p className="outcome-note">Маршрут остановлен до начала заданий.</p>
+                    )}
+                    {engineState.stopReason === 'risk_reported' && (
+                      <p className="safety-copy">Не ждите фото, таймер или итоговое ревью. При срочной необходимости обратитесь в ветеринарную клинику.</p>
+                    )}
+                    {engineState.stopReason === 'not_applicable' && (
+                      <p className="outcome-note">По выбранному ответу этот учебный маршрут не подходит. Задание не запускалось.</p>
+                    )}
+                    {engineState.stopReason === 'user' && <p className="outcome-note">Маршрут остановлен по вашему выбору.</p>}
+                    {engineState.stopReason === 'retry_limit' && <p className="outcome-note">Маршрут остановлен по учебному лимиту попыток.</p>}
+                    <button
+                      id="open-review-button"
+                      className="primary-button full-button"
+                      type="button"
+                      onClick={openReviewScreen}
+                    >Итоговое ревью <span aria-hidden="true">→</span></button>
+                    <button
+                      className="outline-button full-button"
+                      type="button"
+                      onClick={() => setHomeScreen('quests')}
+                    >К карте пути</button>
+                    <p className="outcome-note">Ревью не меняет прогресс маршрута и статус навыка.</p>
+                  </motion.section>
+                ) : activeTab === 'home' && engineState ? (
+                  <motion.section
+                    className="quest-map-screen"
+                    aria-labelledby="quest-map-title"
+                    data-testid="quest-map"
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <div className="map-head">
+                      <p className="eyebrow">Ключевые квесты</p>
+                      <h1 id="quest-map-title">Карта пути</h1>
+                    </div>
+                    <ul className="quest-grid" aria-label="Ключевые квесты">
+                      {questNodes.map((node) => {
+                        const markerContent = node.kind === 'future'
+                          ? <LockIcon />
+                          : node.state === 'passed'
+                            ? <CheckIcon />
+                            : node.state === 'stopped'
+                              ? '!'
+                              : node.kind === 'q0'
+                                ? 'Q0'
+                                : <PawIcon />;
+                        const marker = (
+                          <motion.span
+                            className={`quest-marker quest-marker-${node.kind} quest-marker-${node.state}`}
+                            aria-hidden="true"
+                            animate={node.kind === 'q0' && node.breathing && !reducedMotion ? { scale: [1, 1.04, 1] } : undefined}
+                            transition={node.kind === 'q0' && node.breathing && !reducedMotion ? { duration: 3.6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
+                          >
+                            {markerContent}
+                          </motion.span>
+                        );
+                        const card = (
+                          <motion.span
+                            className="quest-card quest-card-tile"
+                            animate={node.kind === 'main' && node.breathing && !reducedMotion ? { scale: [1, 1.04, 1] } : undefined}
+                            transition={node.kind === 'main' && node.breathing && !reducedMotion ? { duration: 3.6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
+                          >
+                            <span className="quest-tile-head">
+                              {marker}
+                              <span className="quest-card-kicker">{node.kicker}</span>
+                            </span>
+                            <strong>{node.title}</strong>
+                            <em className={`quest-card-status quest-card-status-${node.state}`}>{node.statusLabel}</em>
+                          </motion.span>
+                        );
+                        const tileClass = `quest-tile quest-tile-${node.kind} quest-tile-${node.state}${node.breathing ? ' is-breathing' : ''}`;
+                        if (node.interactive && node.action) {
+                          return (
+                            <li className={tileClass} key={node.id}>
+                              <motion.button
+                                id={node.buttonId}
+                                className="quest-tile-button"
+                                type="button"
+                                aria-label={node.ariaLabel}
+                                onClick={node.action}
+                                whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                                transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 28, mass: 0.55 }}
+                              >
+                                {card}
+                              </motion.button>
+                            </li>
+                          );
+                        }
+                        return (
+                          <li className={tileClass} key={node.id}>
+                            <div className="quest-tile-static">
+                              {card}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </motion.section>
+                ) : null}
+
+                {activeTab === 'journal' && (
+                  <JournalAlbum entries={albumEntries} />
+                )}
+
+                <footer className="site-footer compact-footer">
+                  <button className="text-button" type="button" onClick={resetLocalData} disabled={busy || resetting}>Удалить локальные данные</button>
+                </footer>
+              </div>
+
+              <nav className="app-tabs" aria-label="Разделы приложения">
+                <button
+                  type="button"
+                  className={activeTab === 'home' ? 'app-tab is-active' : 'app-tab'}
+                  aria-current={activeTab === 'home' ? 'page' : undefined}
+                  onClick={() => setActiveTab('home')}
+                >
+                  <MapTabIcon />
+                  <span>Карта</span>
+                </button>
+                <button
+                  type="button"
+                  className={activeTab === 'journal' ? 'app-tab is-active' : 'app-tab'}
+                  aria-current={activeTab === 'journal' ? 'page' : undefined}
+                  onClick={() => { setReviewOpen(false); setActiveTab('journal'); }}
+                >
+                  <BookTabIcon />
+                  <span>Дневник</span>
+                </button>
+              </nav>
+            </>
           )}
-        </section>
-      )}
-
-      {activeTab === 'home' && engineState && engineState.routeStatus === 'not_started' && engineState.stopReason === null && engineState.safety === 'risk_reported' && (
-        <section className="quest-card flow-card outcome-card" role="status">
-          <h2>Маршрут не начат</h2>
-          <p>Если питомцу может требоваться срочная помощь, остановите учебный сценарий и свяжитесь с ветеринарной клиникой.</p>
-        </section>
-      )}
-
-      {activeTab === 'journal' && (
-        <JournalAlbum entries={albumEntries} />
-      )}
-
-      {activeTab === 'home' && engineState && engineState.routeStatus !== 'not_started' && (
-        <section className="privacy-panel" aria-label="Информация о данных">
-          <span>Версия сценария: {engineState.questVersion}</span>
-          <span>Локальных событий: {engineState.events.length}</span>
-          <span>Фотографий на устройстве: {photos.length}</span>
-        </section>
-      )}
-
-      <footer className="site-footer">
-        <span>Бережно к питомцу, шаг за шагом</span>
-        <button className="text-button" type="button" onClick={resetLocalData} disabled={busy || resetting}>Удалить локальные данные</button>
-      </footer>
-    </main>
+        </main>
+      </div>
     </MotionConfig>
   );
 }

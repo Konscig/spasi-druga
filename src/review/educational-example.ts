@@ -1,5 +1,6 @@
 import {
   buildReviewReport,
+  educationalReviewContext,
   validateReviewResponse,
   type ReviewReport,
   type ReviewResponse,
@@ -23,13 +24,13 @@ export type EducationalExampleReport = ReviewReport & {
 };
 
 export function createEducationalExampleReport(): EducationalExampleReport {
-  const validation = validateReviewResponse(syntheticAssessment);
+  const validation = validateReviewResponse(syntheticAssessment, educationalReviewContext);
   if (!validation.success) {
     throw new Error(`Invalid educational review fixture: ${validation.issues.join(', ')}`);
   }
 
   return {
-    ...buildReviewReport(validation.data),
+    ...buildReviewReport(validation.data, educationalReviewContext),
     mode: 'educational_example',
     label: 'Учебный пример, ИИ не вызывался',
     disclaimer: 'Отчёт построен на синтетическом наборе. Он не относится к вашему маршруту, профилю или фотографиям и не является оценкой питомца.',

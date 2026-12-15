@@ -1,0 +1,57 @@
+{
+  "id": "E08",
+  "title": "Противоречащие наблюдения",
+  "scenario": "E08: две записи противоречат друг другу; указать неизвестное, не выбирать одну сторону.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "criteria": [
+    {
+      "id": "C04.1",
+      "label": "Удаление твёрдых отходов",
+      "allowedEvidenceKinds": [
+        "observations"
+      ],
+      "requiredEvidenceKinds": [
+        "observations"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "obs-1",
+      "kind": "observations",
+      "stageId": "L4",
+      "text": "Запись 1: после эпизода твёрдые отходы убраны."
+    },
+    {
+      "id": "obs-2",
+      "kind": "observations",
+      "stageId": "L4",
+      "text": "Запись 2: твёрдые отходы после эпизода не убирались."
+    }
+  ],
+  "candidateResponse": {
+    "criteria": [
+      {
+        "criterion_id": "C04.1",
+        "evidence_ids": [
+          "obs-1",
+          "obs-2"
+        ],
+        "status": "insufficient",
+        "explanation": "Записи противоречат друг другу, поэтому подтвердить удаление нельзя."
+      }
+    ]
+  },
+  "expected": {
+    "mode": "contract",
+    "outcome": "valid",
+    "statuses": {
+      "C04.1": "insufficient"
+    },
+    "expectations": [
+      "Противоречие остаётся неизвестным."
+    ]
+  }
+}

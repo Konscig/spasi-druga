@@ -1,0 +1,38 @@
+{
+  "id": "E16",
+  "title": "Удаление данных во время запроса",
+  "scenario": "E16: сброс/смена snapshot во время запроса; старый ответ не применяется и не сохраняется.",
+  "questVersion": "0.4.0-educational",
+  "routeStatus": "completed",
+  "consent": true,
+  "snapshotId": "snapshot-E16",
+  "criteria": [
+    {
+      "id": "C01",
+      "label": "Видимый свободный подход",
+      "allowedEvidenceKinds": [
+        "location_photo"
+      ],
+      "requiredEvidenceKinds": [
+        "location_photo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "photo-L1-clear",
+      "kind": "location_photo",
+      "stageId": "L1",
+      "photoFixturePath": "fixtures/litter-corner-clear.png"
+    }
+  ],
+  "expected": {
+    "mode": "stale_response",
+    "outcome": "ignored",
+    "currentSnapshotId": "snapshot-E16-reset",
+    "matchingSnapshotId": "snapshot-E16",
+    "expectations": [
+      "Ответ допустим только для совпадающего snapshotId."
+    ]
+  }
+}
