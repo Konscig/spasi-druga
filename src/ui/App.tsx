@@ -3,6 +3,7 @@ import { MotionConfig, motion } from 'motion/react';
 import { JournalAlbum, type JournalAlbumEntry } from './JournalAlbum';
 import { QuestStoryCard } from './QuestStoryCard';
 import { StepNoteCard } from './StepNoteCard';
+import { PhotoPreparationError, preparePhotoForEvidence } from './photo-pipeline';
 import { environmentChecklistItems } from './stepCopy';
 import { clearQuestStorySeen, hasSeenQuestStory, markQuestStorySeen } from './story-client';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -17,6 +18,7 @@ import {
   normalizeRealReviewError,
   requestRealReview,
   saveStoredRealReview,
+  summarizeRealReviewComposition,
   type RealReviewErrorInfo,
   type ReviewHealthState,
   type StoredRealReview,
@@ -121,9 +123,6 @@ const evidenceLabels = {
 
 const photoKinds = new Set(['location_photo', 'tray_photo', 'care_photo']);
 const textEvidenceKinds = new Set(['measurements', 'equipment_answers', 'observations']);
-const maximumPhotoBytes = 10 * 1024 * 1024;
-const allowedPhotoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-
 const stageOrder: readonly StageId[] = ['L1', 'L2', 'L3', 'L4'];
 
 // Visual-only locked placeholders for future key quests; no quest content or engine rules exist for them.
@@ -167,6 +166,13 @@ function formatLatency(milliseconds: number): string {
   return milliseconds >= 1000
     ? `${(milliseconds / 1000).toFixed(1)} с`
     : `${Math.round(milliseconds)} мс`;
+}
+
+function formatPhotoSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
 }
 
 function hasQuestStageProgress(state: QuestEngineState | null): boolean {
@@ -313,11 +319,15 @@ export function App() {
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [profileDraft, setProfileDraft] = useState({ ownerName: '', petName: '' });
   const [applicabilityDraft, setApplicabilityDraft] = useState<'applicable' | 'not_applicable' | 'unknown'>('unknown');
-  const [safetyDraft, setSafetyDraft] = useState<'clear' | 'risk_reported' | 'unknown'>('unknown');
+  const [safetyDraft, setSafetyDraft] = useState<'clear' | 'risk_reported' | 'unknown' | null>(null);
   const [editingApplicability, setEditingApplicability] = useState(false);
   const [evidenceDrafts, setEvidenceDrafts] = useState<Record<string, string>>({});
   const [resetting, setResetting] = useState(false);
+  const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
+  const [safetyChoiceAttempted, setSafetyChoiceAttempted] = useState(false);
   const stepDialogRef = useRef<HTMLElement | null>(null);
+  const stopConfirmDialogRef = useRef<HTMLDivElement | null>(null);
+  const stopConfirmOpenRef = useRef(false);
   const q0DialogRef = useRef<HTMLElement | null>(null);
   const reviewDialogRef = useRef<HTMLElement | null>(null);
   const stagesDialogRef = useRef<HTMLElement | null>(null);
@@ -328,6 +338,7 @@ export function App() {
   const reviewRequestSeqRef = useRef(0);
   const reviewAbortRef = useRef<AbortController | null>(null);
   const reducedMotion = usePrefersReducedMotion();
+  stopConfirmOpenRef.current = stopConfirmOpen;
   const stateRef = useRef<QuestEngineState | null>(null);
   const photosRef = useRef<StoredPhoto[]>([]);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -359,6 +370,8 @@ export function App() {
     setReviewPane('home');
     setRealReviewError(null);
     setRealStorageNote('');
+    setStopConfirmOpen(false);
+    setSafetyChoiceAttempted(false);
   }
 
   function openStagesScreen() {
@@ -428,6 +441,7 @@ export function App() {
     setStepResult(null);
     setRetryDismissedFor(null);
     setEvidenceRevisit(false);
+    setStopConfirmOpen(false);
     setStoryOpen(false);
     setReviewOpen(false);
     setActiveTab('journal');
@@ -504,6 +518,7 @@ export function App() {
     setEvidenceRevisit(false);
     setRetryDismissedFor(null);
     setStepResult(null);
+    setStopConfirmOpen(false);
     setStepModalOpen(true);
   }
 
@@ -513,6 +528,7 @@ export function App() {
     setStepResult(null);
     setRetryDismissedFor(null);
     setEvidenceRevisit(false);
+    setStopConfirmOpen(false);
     window.setTimeout(() => {
       const target = document.getElementById(returnId)
         ?? document.getElementById('stage-open-step')
@@ -526,6 +542,7 @@ export function App() {
 
   function openQ0Screen(origin: 'quests' | 'stages' = 'quests') {
     returnFocusIdRef.current = origin === 'stages' ? 'stages-q0-button' : 'map-open-q0';
+    setSafetyChoiceAttempted(false);
     setActiveTab('home');
     setHomeScreen(origin);
     setReviewOpen(false);
@@ -540,6 +557,7 @@ export function App() {
     const returnId = returnFocusIdRef.current || 'map-open-q0';
     setQ0Open(false);
     setEditingApplicability(false);
+    setSafetyChoiceAttempted(false);
     window.setTimeout(() => {
       const target = document.getElementById(returnId)
         ?? document.getElementById('map-open-q0')
@@ -603,7 +621,7 @@ export function App() {
         petName: parsed.data.profile.petName ?? '',
       });
       setApplicabilityDraft(parsed.data.applicability === 'unknown' ? 'unknown' : parsed.data.applicability);
-      setSafetyDraft(parsed.data.safety);
+      setSafetyDraft(parsed.data.safety === 'unknown' ? null : parsed.data.safety);
       setStorageStatus('saved');
       setStorageMessage('');
     }).catch((error: unknown) => {
@@ -676,6 +694,7 @@ export function App() {
         setStepModalOpen(false);
         setStepResult(null);
         setEvidenceRevisit(false);
+        setStopConfirmOpen(false);
         setQ0Open(false);
         setReviewOpen(false);
         setHomeScreen('outcome');
@@ -703,8 +722,10 @@ export function App() {
       setPhotos([]);
       setProfileDraft({ ownerName: '', petName: '' });
       setApplicabilityDraft('unknown');
-      setSafetyDraft('unknown');
+      setSafetyDraft(null);
       setEvidenceDrafts({});
+      setStopConfirmOpen(false);
+      setSafetyChoiceAttempted(false);
       setActiveTab('home');
       setHomeScreen('quests');
       setStepModalOpen(false);
@@ -753,6 +774,10 @@ export function App() {
   function submitSafety() {
     const current = stateRef.current;
     if (!current) return;
+    if (safetyDraft === null) {
+      setSafetyChoiceAttempted(true);
+      return;
+    }
     dispatch({
       type: 'INTAKE_ANSWERED',
       applicability: current.applicability,
@@ -782,29 +807,30 @@ export function App() {
     return result;
   }
 
-  function uploadPhoto(stageId: StageId, kind: keyof typeof evidenceLabels, file: File | undefined) {
+  async function uploadPhoto(stageId: StageId, kind: keyof typeof evidenceLabels, file: File | undefined) {
     if (!file || !photoKinds.has(kind)) return;
-    if (!allowedPhotoTypes.has(file.type)) {
-      setActionMessage('Поддерживаются изображения JPG, PNG и WebP.');
-      return;
+    setActionMessage('');
+    try {
+      const prepared = await preparePhotoForEvidence(file);
+      const createdAt = new Date().toISOString();
+      const id = `photo-${stageId}-${crypto.randomUUID()}`;
+      const photo: StoredPhoto = {
+        id,
+        blob: prepared.blob,
+        fileName: prepared.fileName,
+        mimeType: prepared.mimeType,
+        createdAt,
+        stageId,
+        evidenceKind: kind,
+      };
+      dispatch({ type: 'EVIDENCE_RECORDED', stageId, evidenceId: id, kind }, [...photosRef.current, photo]);
+    } catch (error) {
+      setActionMessage(
+        error instanceof PhotoPreparationError
+          ? error.message
+          : 'Не удалось обработать фото. Выберите другое изображение.',
+      );
     }
-    if (file.size > maximumPhotoBytes) {
-      setActionMessage('Размер изображения должен быть не больше 10 МБ.');
-      return;
-    }
-
-    const createdAt = new Date().toISOString();
-    const id = `photo-${stageId}-${crypto.randomUUID()}`;
-    const photo: StoredPhoto = {
-      id,
-      blob: file,
-      fileName: file.name,
-      mimeType: file.type,
-      createdAt,
-      stageId,
-      evidenceKind: kind,
-    };
-    dispatch({ type: 'EVIDENCE_RECORDED', stageId, evidenceId: id, kind }, [...photosRef.current, photo]);
   }
 
   function finishStageAssessment(stageId: StageId) {
@@ -841,6 +867,22 @@ export function App() {
     dispatch({ type: 'REVIEW_DECLINED' });
     setReviewPane('home');
     setRealReviewError(null);
+  }
+
+  function openEducationalFromError() {
+    setRealReviewError(null);
+    setReviewPane('home');
+    showEducationalReview();
+  }
+
+  function dismissReviewError() {
+    setRealReviewError(null);
+    closeReview();
+  }
+
+  function confirmStopRoute() {
+    setStopConfirmOpen(false);
+    dispatch({ type: 'STOP_REQUESTED' });
   }
 
   function reviewIsPending(): boolean {
@@ -1055,7 +1097,13 @@ export function App() {
   const unknownEvidenceKinds = engineState?.unknownEvidenceKinds ?? [];
   const pendingKinds = candidateKinds.filter((kind) => !knownEvidenceKinds.includes(kind) && !unknownEvidenceKinds.includes(kind));
   const missingKnownKinds = candidateKinds.filter((kind) => !knownEvidenceKinds.includes(kind));
+  const unknownCandidateKinds = candidateKinds.filter((kind) => unknownEvidenceKinds.includes(kind));
+  const missingRequiredLabels = missingKnownKinds.map((kind) => evidenceLabels[kind]);
   const revisitKind = evidenceRevisit && missingKnownKinds.length > 0 ? missingKnownKinds[0] : null;
+  const currentStageSavedPhoto = currentStage
+    ? [...photos].reverse().find((photo) => photo.stageId === currentStage.id)
+    : undefined;
+  const reviewComposition = engineState ? summarizeRealReviewComposition(engineState, photos) : null;
 
   let stepView: StepView = { kind: 'check', ready: false };
   if (stepResult) {
@@ -1101,6 +1149,27 @@ export function App() {
     }
   }
 
+  const stageEvidenceSummary = (() => {
+    if (!currentStage || !engineState) return [] as Array<{ kind: keyof typeof evidenceLabels; unknown: boolean; value: string; photo?: StoredPhoto }>;
+    const recordedKinds = [...new Set([...knownEvidenceKinds, ...unknownEvidenceKinds])];
+    const orderedKinds = [
+      ...candidateKinds.filter((kind) => recordedKinds.includes(kind)),
+      ...recordedKinds.filter((kind) => !candidateKinds.includes(kind)),
+    ];
+    return orderedKinds.map((kind) => {
+      const isUnknown = unknownEvidenceKinds.includes(kind);
+      const record = [...engineState.events].reverse().find((event) => (
+        event.type === 'evidence_recorded'
+        && event.data.stageId === currentStage.id
+        && event.data.kind === kind
+        && (isUnknown ? event.data.unknown === true : event.data.unknown !== true)
+      ));
+      const evidenceId = typeof record?.data.evidenceId === 'string' ? record.data.evidenceId : '';
+      const photo = evidenceId ? photos.find((item) => item.id === evidenceId) : undefined;
+      const value = typeof record?.data.value === 'string' ? record.data.value : '';
+      return { kind, unknown: isUnknown, value, photo };
+    });
+  })();
   const stepOpen = stepModalOpen && (Boolean(stepResult) || (engineState?.routeStatus === 'active' && Boolean(currentStage)));
   const stepViewKey = stepResult
     ? `result:${stepResult.stageId}`
@@ -1217,7 +1286,10 @@ export function App() {
   useEffect(() => {
     if (!stepOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeStepModal();
+      if (event.key === 'Escape') {
+        if (stopConfirmOpenRef.current) setStopConfirmOpen(false);
+        else closeStepModal();
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     window.setTimeout(() => {
@@ -1228,6 +1300,12 @@ export function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepOpen, stepViewKey]);
+
+  useEffect(() => {
+    if (!stopConfirmOpen) return;
+    const focusId = window.setTimeout(() => stopConfirmDialogRef.current?.focus(), 0);
+    return () => window.clearTimeout(focusId);
+  }, [stopConfirmOpen]);
 
   useEffect(() => {
     if (!q0Visible) return;
@@ -1431,13 +1509,17 @@ export function App() {
                   <span>Назад</span>
                 </button>
                 <span className="step-meta">Шаг {currentStageNumber} из 4</span>
-                <button
-                  className="step-stop-button"
-                  type="button"
-                  aria-label="Остановить маршрут"
-                  disabled={!canInteract || engineState?.routeStatus !== 'active'}
-                  onClick={() => dispatch({ type: 'STOP_REQUESTED' })}
-                >Стоп</button>
+                {stopConfirmOpen ? (
+                  <span className="step-toolbar-spacer" aria-hidden="true" />
+                ) : (
+                  <button
+                    className="step-stop-button"
+                    type="button"
+                    aria-label="Остановить маршрут"
+                    disabled={!canInteract || engineState?.routeStatus !== 'active'}
+                    onClick={() => setStopConfirmOpen(true)}
+                  >Стоп</button>
+                )}
               </header>
 
               <div
@@ -1490,24 +1572,48 @@ export function App() {
                         key={`${currentStage.id}:evidence:${stepView.evidenceKind}`}
                         stepId={currentStage.id}
                         evidenceKind={stepView.evidenceKind}
+                        revisitingUnknown={stepView.revisitingUnknown}
                       />
-                      {photos.some((photo) => photo.stageId === currentStage.id) && !photoKinds.has(stepView.evidenceKind) && (
-                        <p className="photo-saved-note" role="status">Фото сохранено. GigaChat рассмотрит его в финальном ревью после вашего согласия.</p>
+                      {currentStageSavedPhoto && !photoKinds.has(stepView.evidenceKind) && (
+                        <div className="photo-saved-card" role="status" data-testid="photo-saved-card">
+                          {photoUrls[currentStageSavedPhoto.id] && (
+                            <img
+                              className="photo-saved-thumb"
+                              src={photoUrls[currentStageSavedPhoto.id]}
+                              alt={`Сохранённое фото: ${currentStageSavedPhoto.fileName}`}
+                            />
+                          )}
+                          <div className="photo-saved-info">
+                            <p className="photo-saved-title">
+                              {stepView.evidenceKind === 'environment_checklist'
+                                ? 'Фото места сохранено — осталось отметить условия.'
+                                : 'Фото сохранено.'}
+                            </p>
+                            <p className="photo-saved-file">
+                              {currentStageSavedPhoto.fileName} · {formatPhotoSize(currentStageSavedPhoto.blob.size)}
+                            </p>
+                            <p className="photo-saved-detail">GigaChat рассмотрит его в финальном ревью после вашего согласия.</p>
+                          </div>
+                        </div>
                       )}
                       {stepView.evidenceKind === 'environment_checklist' && (
-                        <ul className="evidence-checklist" aria-label="Что проверить">
-                          {environmentChecklistItems.map((item) => (
-                            <li key={item}>
-                              <span className="evidence-checklist-mark" aria-hidden="true"><CheckIcon /></span>
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <>
+                          <ul className="evidence-checklist" aria-label="Что проверить">
+                            {environmentChecklistItems.map((item, index) => (
+                              <li key={item}>
+                                <span className="evidence-checklist-mark" aria-hidden="true">{index + 1}</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="evidence-checklist-caption">Проверьте все пункты списка, затем нажмите «Отметить».</p>
+                        </>
                       )}
                       {photoKinds.has(stepView.evidenceKind) ? (
                         <div className="upload-zone">
                           <CameraIcon />
                           <span>JPG, PNG или WebP · до 10 МБ</span>
+                          <span className="upload-zone-hint">Большие фото уменьшим автоматически до 2 МБ для ревью.</span>
                         </div>
                       ) : textEvidenceKinds.has(stepView.evidenceKind) ? (
                         <div className="evidence-input-group">
@@ -1527,9 +1633,7 @@ export function App() {
                             })}
                           />
                         </div>
-                      ) : (
-                        <div className="mark-zone" aria-hidden="true"><CheckIcon /></div>
-                      )}
+                      ) : null}
                       {!unknownEvidenceKinds.includes(stepView.evidenceKind) && (
                         <button
                           className="text-button unknown-button"
@@ -1562,6 +1666,9 @@ export function App() {
                       <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
                       <h1 id="active-task-title">Не хватает свидетельств</h1>
                       <p className="step-lead">Подтвердите отмеченные «неизвестно».</p>
+                      {missingRequiredLabels.length > 0 && (
+                        <p className="field-hint">Не хватает: {missingRequiredLabels.join(', ')}.</p>
+                      )}
                     </div>
                   ) : (
                     <div className="step-content step-center">
@@ -1569,7 +1676,49 @@ export function App() {
                       {actionNotice}
                       <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
                       <h1 id="active-task-title">Проверка шага</h1>
-                      <p className="step-lead">{stepView.kind === 'check' && stepView.ready ? 'Шаг готов. Можно продолжить.' : 'Шаг готов. Проверьте его.'}</p>
+                      {stepView.kind === 'check' && unknownCandidateKinds.length > 0 ? (
+                        <>
+                          <p className="step-lead">Есть неизвестные свидетельства.</p>
+                          <p className="field-hint">
+                            Не хватает: {unknownCandidateKinds.map((kind) => evidenceLabels[kind]).join(', ')}. Уточните эти свидетельства или остановите маршрут.
+                          </p>
+                        </>
+                      ) : stepView.kind === 'check' && missingRequiredLabels.length > 0 ? (
+                        <>
+                          <p className="step-lead">Не хватает свидетельств: {missingRequiredLabels.join(', ')}.</p>
+                          <p className="field-hint">Добавьте данные или остановите маршрут.</p>
+                        </>
+                      ) : (
+                        <p className="step-lead">Шаг заполнен. Проверьте его и завершите.</p>
+                      )}
+                      {stepView.kind === 'check' && stageEvidenceSummary.length > 0 && (
+                        <ul className="step-summary-list" data-testid="step-evidence-summary" aria-label="Зафиксированные свидетельства">
+                          {stageEvidenceSummary.map((item) => {
+                            const imageUrl = item.photo ? photoUrls[item.photo.id] : undefined;
+                            return (
+                              <li key={item.kind}>
+                                {imageUrl && item.photo && (
+                                  <img
+                                    className="step-summary-thumb"
+                                    src={imageUrl}
+                                    alt={`Сохранённое фото: ${item.photo.fileName}`}
+                                  />
+                                )}
+                                <span className="step-summary-body">
+                                  <strong>{evidenceLabels[item.kind]}</strong>
+                                  <span>
+                                    {item.unknown
+                                      ? 'Пока неизвестно'
+                                      : item.photo
+                                        ? `${item.photo.fileName} · ${formatPhotoSize(item.photo.blob.size)}`
+                                        : item.value || 'Отмечено'}
+                                  </span>
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </div>
                   )}
                   </motion.div>
@@ -1613,8 +1762,9 @@ export function App() {
                           aria-label={`Добавить: ${evidenceLabels[stepView.evidenceKind]}`}
                           disabled={!canInteract}
                           onChange={(event) => {
-                            uploadPhoto(currentStage.id, stepView.evidenceKind, event.currentTarget.files?.[0]);
+                            const file = event.currentTarget.files?.[0];
                             event.currentTarget.value = '';
+                            void uploadPhoto(currentStage.id, stepView.evidenceKind, file);
                           }}
                         />
                       </label>
@@ -1669,6 +1819,38 @@ export function App() {
                   >Нужна помощь — остановить маршрут</button>
                 </footer>
               </div>
+              {stopConfirmOpen && (
+                <div className="stop-confirm-backdrop">
+                  <div
+                    className="stop-confirm-card"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="stop-confirm-title"
+                    aria-describedby="stop-confirm-text"
+                    tabIndex={-1}
+                    ref={stopConfirmDialogRef}
+                  >
+                    <h2 id="stop-confirm-title">Остановить маршрут?</h2>
+                    <p id="stop-confirm-text">Продолжить будет нельзя. Прогресс сохранится в дневнике.</p>
+                    <div className="stop-confirm-actions">
+                      <button
+                        className="danger-button full-button"
+                        type="button"
+                        disabled={!canInteract}
+                        onClick={confirmStopRoute}
+                      >Остановить маршрут</button>
+                      <button
+                        className="outline-button full-button"
+                        type="button"
+                        onClick={() => {
+                          setStopConfirmOpen(false);
+                          window.setTimeout(() => document.querySelector<HTMLElement>('.step-stop-button')?.focus(), 0);
+                        }}
+                      >Продолжить шаг</button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </motion.section>
           ) : q0Visible ? (
             <motion.section
@@ -1688,8 +1870,10 @@ export function App() {
                   type="button"
                   aria-label={q0Interactive && q0Step === 'safety' ? 'Назад к вопросу применимости' : 'Назад к карте'}
                   onClick={() => {
-                    if (q0Interactive && q0Step === 'safety') setEditingApplicability(true);
-                    else closeQ0Screen();
+                    if (q0Interactive && q0Step === 'safety') {
+                      setEditingApplicability(true);
+                      setSafetyChoiceAttempted(false);
+                    } else closeQ0Screen();
                   }}
                 >
                   <BackIcon />
@@ -1737,7 +1921,9 @@ export function App() {
                           <h1 id="q0-title">Перед началом</h1>
                           <StepNoteCard stepId="Q0" />
                           {engineState?.q0Status === 'needs_clarification' && (
-                            <p className="notice notice-warn" role="status">Нужен более определённый ответ, чтобы начать маршрут.</p>
+                            <p className="notice notice-warn" role="status">
+                              Нужен более определённый ответ, чтобы начать маршрут. Если сомневаетесь, выберите «Есть проблема, которую ещё не оценил ветеринар»: маршрут не запустится, пока проблему не оценит ветеринар.
+                            </p>
                           )}
                           <fieldset className="choice-group">
                             <legend>Подходит ли маршрут вашей ситуации?</legend>
@@ -1773,15 +1959,15 @@ export function App() {
                             <legend>Нет ли сейчас причины срочно обратиться за помощью?</legend>
                             <p className="field-hint">Если сомневаетесь, остановитесь и свяжитесь с ветеринарной клиникой.</p>
                             <label className="choice-card">
-                              <input type="radio" name="safety" value="clear" checked={safetyDraft === 'clear'} onChange={() => setSafetyDraft('clear')} />
+                              <input type="radio" name="safety" value="clear" checked={safetyDraft === 'clear'} onChange={() => { setSafetyDraft('clear'); setSafetyChoiceAttempted(false); }} />
                               <span><strong>Сейчас нет такой причины</strong></span>
                             </label>
                             <label className="choice-card">
-                              <input type="radio" name="safety" value="risk_reported" checked={safetyDraft === 'risk_reported'} onChange={() => setSafetyDraft('risk_reported')} />
+                              <input type="radio" name="safety" value="risk_reported" checked={safetyDraft === 'risk_reported'} onChange={() => { setSafetyDraft('risk_reported'); setSafetyChoiceAttempted(false); }} />
                               <span><strong>Есть причина или я сомневаюсь</strong></span>
                             </label>
                             <label className="choice-card">
-                              <input type="radio" name="safety" value="unknown" checked={safetyDraft === 'unknown'} onChange={() => setSafetyDraft('unknown')} />
+                              <input type="radio" name="safety" value="unknown" checked={safetyDraft === 'unknown'} onChange={() => { setSafetyDraft('unknown'); setSafetyChoiceAttempted(false); }} />
                               <span><strong>Не знаю</strong></span>
                             </label>
                           </fieldset>
@@ -1792,6 +1978,11 @@ export function App() {
                   </motion.div>
                 </div>
                 <footer className="step-footer">
+                  {q0Interactive && q0Step === 'safety' && (safetyDraft === 'unknown' || (safetyDraft === null && safetyChoiceAttempted)) && (
+                    <p className="notice notice-warn q0-safety-warning" role="status">
+                      Выберите вариант или остановите маршрут: при неизвестности мы не начинаем задание. Если сомневаетесь — обратитесь в ветеринарную клинику.
+                    </p>
+                  )}
                   {!q0Interactive ? (
                     <button className="primary-button full-button" type="button" onClick={closeQ0Screen}>К карте</button>
                   ) : (
@@ -2140,6 +2331,17 @@ export function App() {
                         <>
                           <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
                           <h1 id="review-title">Перед отправкой</h1>
+                          {reviewComposition && (
+                            <p className="consent-summary" data-testid="consent-summary">
+                              <strong>Будут отправлены:</strong> {reviewComposition.photoNames.length} фото
+                              {reviewComposition.photoNames.length > 0 ? ` (${reviewComposition.photoNames.join(', ')})` : ''}, {reviewComposition.evidenceCount} свидетельств.
+                            </p>
+                          )}
+                          {reviewComposition && reviewComposition.excludedPhotoNames.length > 0 && (
+                            <p className="notice notice-warn" role="status">
+                              Не попадут в отправку: {reviewComposition.excludedPhotoNames.join(', ')} — файл больше 2 МБ или формат не JPEG, PNG, WebP.
+                            </p>
+                          )}
                           <div className="consent-block">
                             <p className="section-label">Что уйдёт</p>
                             <ul className="consent-list">
@@ -2175,7 +2377,9 @@ export function App() {
                           <p className="eyebrow">Реальное ИИ-ревью</p>
                           <h1 id="review-title">Не удалось получить ревью</h1>
                           <p className="step-lead">{realReviewError?.message ?? humanReviewErrorMessage('internal_error')}</p>
+                          <p className="field-hint">Это не связано с вашими ответами; прогресс и дневник сохранены.</p>
                           <p className="field-hint">Прогресс и дневник сохранены. Учебный пример не подставляется автоматически.</p>
+                          <p className="field-hint">Попытка отправки уже была выполнена. «Не повторять» закроет экран ревью без нового запроса.</p>
                         </>
                       )}
 
@@ -2228,7 +2432,14 @@ export function App() {
                 {reviewPane === 'realError' && (
                   <footer className="step-footer">
                     <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={() => { void startRealReview(); }}>Повторить</button>
-                    <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={declineExternalReview}>Не передавать данные</button>
+                    <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={openEducationalFromError}>Открыть учебный пример</button>
+                    <button
+                      className="outline-button full-button"
+                      type="button"
+                      disabled={!canInteract}
+                      onClick={() => { setRealReviewError(null); setReviewPane('home'); }}
+                    >К режимам ревью</button>
+                    <button className="text-button full-button" type="button" disabled={!canInteract} onClick={dismissReviewError}>Не повторять</button>
                   </footer>
                 )}
                 {reviewPane === 'realSuccess' && applicableRealReview && (
@@ -2287,6 +2498,9 @@ export function App() {
                     )}
                     {engineState.routeStatus === 'stopped' && !stoppedStageId && (
                       <p className="outcome-note">Маршрут остановлен до начала заданий.</p>
+                    )}
+                    {engineState.routeStatus === 'stopped' && (
+                      <p className="safety-copy">Если питомцу плохо — не ждите ревью, обратитесь в ветеринарную клинику.</p>
                     )}
                     {engineState.stopReason === 'risk_reported' && (
                       <p className="safety-copy">Не ждите фото, таймер или итоговое ревью. При срочной необходимости обратитесь в ветеринарную клинику.</p>

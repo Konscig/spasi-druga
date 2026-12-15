@@ -18,14 +18,24 @@
 Верни строго один JSON-объект без markdown, без пояснений до и после, без дополнительных полей:
 
 ```json
-{"criteria":[{"criterion_id":"ID из context.criteria","evidence_ids":["ID из context.evidence"],"status":"supported|needs_improvement|insufficient","explanation":"краткое объяснение на русском, 1–500 символов"}]}
+{"criteria":[{"criterion_id":"ID из context.criteria","evidence_ids":["ID из allowed_evidence_ids этого критерия"],"status":"supported|needs_improvement|insufficient","explanation":"краткое объяснение на русском, 1–500 символов"}]}
+```
+
+Пример структуры (ID условные, бери реальные из контекста):
+
+```json
+{"criteria":[
+  {"criterion_id":"C01","evidence_ids":["<ID из allowed_evidence_ids для C01>"],"status":"supported","explanation":"Кратко, что именно видно или записано."},
+  {"criterion_id":"C03","evidence_ids":[],"status":"insufficient","explanation":"Кратко, каких данных не хватает."}
+]}
 ```
 
 ## Правила валидации
 
 - Укажи каждый `criterion_id` из `context.criteria` ровно один раз; не добавляй других критериев.
-- Поле `evidence_ids` содержит только `evidence_id` из `context.evidence`, допустимые для этого критерия по `allowed_evidence_ids` / `allowed_evidence_kinds`. Без дублей.
-- Если у критерия заданы `required_evidence_ids` или `required_evidence_kinds`, для статусов `supported` и `needs_improvement` все обязательные свидетельства должны быть указаны в `evidence_ids`. Если обязательных данных нет, статус только `insufficient`.
-- Для статусов `supported` и `needs_improvement` нужен минимум один допустимый `evidence_id`; без него статус только `insufficient`.
+- В `context.criteria` у каждого критерия есть вычисленный список `allowed_evidence_ids` — это точные допустимые `evidence_id` именно для него. Для `supported` и `needs_improvement` бери `evidence_ids` только из `allowed_evidence_ids` этого же критерия. Не используй ID из другого критерия, даже если фото/запись похожи или видны на нескольких изображениях. Без дублей.
+- `allowed_evidence_kinds` / `required_evidence_kinds` поясняют виды свидетельств. Если для `supported`/`needs_improvement` нужны обязательные `required_evidence_ids` или виды из `required_evidence_kinds`, в `evidence_ids` должны быть соответствующие ID (по одному на каждый обязательный вид минимум). Если в `allowed_evidence_ids` нет подходящих ID или обязательных данных нет — статус только `insufficient`.
+- Для статусов `supported` и `needs_improvement` нужен минимум один допустимый `evidence_id` из `allowed_evidence_ids`; без него статус только `insufficient`.
 - Для `insufficient` можно указать пустой `evidence_ids` или допустимые свидетельства, которых оказалось недостаточно.
+- Не приписывай свидетельству факты, которых в нём нет: если `evidence.text` общая фраза или на изображении не видно нужной детали, выбирай `insufficient` и не додумывай детали в `explanation`. В `explanation` упоминай только те свидетельства, которые перечислены в `evidence_ids` (или объясняй, каких данных не хватает).
 - Формулируй `explanation` нейтрально: что именно видно или записано и почему этого достаточно или недостаточно для критерия. Не упоминай слова «диагноз», «лечение», «навык освоен», «достижение», «балл», «оценка».

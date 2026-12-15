@@ -431,6 +431,7 @@ export async function processReviewRequest(
       errorCode: 'review_validation_failed',
       httpStatus: 502,
       issueCount: validation.issues.length,
+      issueCodes: validation.issues,
       model: completion.model,
       requestId: completion.requestId ?? undefined,
       latencyMs: completion.latencyMs,

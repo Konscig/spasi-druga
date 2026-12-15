@@ -10,10 +10,15 @@ import {
   MAX_REQUEST_BYTES,
   type ReviewServerDeps,
 } from '../../server/index';
-import { processReviewRequest, type ReviewLogger } from '../../server/review-service';
+import {
+  loadReviewerPrompt,
+  processReviewRequest,
+  type ReviewLogger,
+} from '../../server/review-service';
 import { PhotoValidationError, sanitizePhotoDataUrl } from '../../server/photo';
 import { MAX_PHOTO_BYTES } from './context';
 import { buildFixtureContext, buildFixtureRequest, evalFixtureSchema } from './eval';
+import { reviewRequestSchema } from './request';
 
 const TEST_KEY = 'test-secret-key-should-never-leak';
 const FIXTURE_PNG = readFileSync(new URL('../../fixtures/litter-corner-clear.png', import.meta.url));
@@ -159,6 +164,249 @@ describe('review payload builder minimization', () => {
     expect(() => sanitizePhotoDataUrl(
       `data:image/png;base64,${Buffer.alloc(MAX_PHOTO_BYTES + 1).toString('base64')}`,
     )).toThrowError(PhotoValidationError);
+  });
+});
+
+const REALISTIC_EVIDENCE_IDS = {
+  locationPhoto: 'photo-L1-2f1b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+  trayPhoto: 'photo-L2-3a2c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e',
+  measurements: 'evidence-L2-measurements-4b3d5e6f-7a8b-4c9d-ae1f-2a3b4c5d6e7f',
+  equipmentAnswers: 'evt-5',
+  l3Observations: 'evidence-L3-observations-5c4e6f70-8b9c-4d0e-bf2a-3b4c5d6e7f80',
+  carePhoto: 'photo-L4-6d5f7091-9c0d-4e1f-c03b-4c5d6e7f8091',
+  l4Observations: 'evidence-L4-observations-7e6081a2-ad1e-4f20-d14c-5d6e7f8091a2',
+} as const;
+
+function realisticFullRequest(): Record<string, unknown> {
+  return {
+    consent: true,
+    questVersion: '0.4.0-educational',
+    snapshotId: 'snapshot-realistic-full',
+    routeStatus: 'completed',
+    criteria: syntheticReviewCriteria,
+    evidence: [
+      {
+        id: REALISTIC_EVIDENCE_IDS.locationPhoto,
+        kind: 'location_photo',
+        stageId: 'L1',
+        observedAt: '2026-12-15T12:00:00.000Z',
+        photoDataUrl: PNG_DATA_URL,
+      },
+      {
+        id: REALISTIC_EVIDENCE_IDS.trayPhoto,
+        kind: 'tray_photo',
+        stageId: 'L2',
+        observedAt: '2026-12-15T12:02:00.000Z',
+        photoDataUrl: PNG_DATA_URL,
+      },
+      {
+        id: REALISTIC_EVIDENCE_IDS.measurements,
+        kind: 'measurements',
+        stageId: 'L2',
+        observedAt: '2026-12-15T12:03:00.000Z',
+        text: 'Учебная запись: Размеры текстом',
+      },
+      {
+        id: REALISTIC_EVIDENCE_IDS.equipmentAnswers,
+        kind: 'equipment_answers',
+        stageId: 'L2',
+        observedAt: '2026-12-15T12:04:00.000Z',
+        text: 'Учебная запись: Сведения о лотке и наполнителе',
+      },
+      {
+        id: REALISTIC_EVIDENCE_IDS.l3Observations,
+        kind: 'observations',
+        stageId: 'L3',
+        observedAt: '2026-12-15T12:06:00.000Z',
+        text: 'Учебное наблюдение после уточнения',
+      },
+      {
+        id: REALISTIC_EVIDENCE_IDS.carePhoto,
+        kind: 'care_photo',
+        stageId: 'L4',
+        observedAt: '2026-12-15T12:08:00.000Z',
+        photoDataUrl: PNG_DATA_URL,
+      },
+      {
+        id: REALISTIC_EVIDENCE_IDS.l4Observations,
+        kind: 'observations',
+        stageId: 'L4',
+        observedAt: '2026-12-15T12:09:00.000Z',
+        text: 'Учебное наблюдение',
+      },
+    ],
+  };
+}
+
+function realisticCandidate(overrides: Record<string, { evidence_ids?: string[]; status?: string; explanation?: string }> = {}) {
+  const base = [
+    {
+      criterion_id: 'C01',
+      evidence_ids: [REALISTIC_EVIDENCE_IDS.locationPhoto],
+      status: 'supported',
+      explanation: 'На фото видна свободная область подхода к лотку.',
+    },
+    {
+      criterion_id: 'C02',
+      evidence_ids: [REALISTIC_EVIDENCE_IDS.locationPhoto],
+      status: 'supported',
+      explanation: 'В видимой области рядом с лотком нет препятствий.',
+    },
+    {
+      criterion_id: 'C03',
+      evidence_ids: [],
+      status: 'insufficient',
+      explanation: 'В записях нет сведений об уровне шума.',
+    },
+    {
+      criterion_id: 'C04.1',
+      evidence_ids: [REALISTIC_EVIDENCE_IDS.l4Observations],
+      status: 'supported',
+      explanation: 'В записи есть отметка об удалении твёрдых отходов.',
+    },
+    {
+      criterion_id: 'C04.2',
+      evidence_ids: [],
+      status: 'insufficient',
+      explanation: 'Отдельной записи об удалении загрязнённого наполнителя нет.',
+    },
+    {
+      criterion_id: 'C04.3',
+      evidence_ids: [],
+      status: 'insufficient',
+      explanation: 'Записи о замене наполнителя нет.',
+    },
+  ];
+  return {
+    criteria: base.map((criterion) => ({
+      ...criterion,
+      ...(overrides[criterion.criterion_id] ?? {}),
+    })),
+  };
+}
+
+describe('realistic full review payload regression', () => {
+  it('provides concrete per-criterion allowed_evidence_ids for mixed photos and text evidence', () => {
+    const request = reviewRequestSchema.parse(realisticFullRequest());
+    const payload = buildReviewPayload(request, loadReviewerPrompt());
+    const userContent = payload.messages[1].content;
+    expect(Array.isArray(userContent)).toBe(true);
+    if (!Array.isArray(userContent)) return;
+
+    const textParts = userContent.filter((part) => part.type === 'text');
+    const joined = textParts.map((part) => part.type === 'text' ? part.text : '').join('\n');
+    expect(joined).toContain('allowed_evidence_ids');
+    const jsonLine = joined.split('\n').find((line) => line.startsWith('{'));
+    expect(jsonLine).toBeTruthy();
+    const context = JSON.parse(jsonLine as string) as {
+      criteria: Array<{ criterion_id: string; allowed_evidence_ids: string[]; required_evidence_kinds?: string[] }>;
+    };
+    const byId = new Map(context.criteria.map((criterion) => [criterion.criterion_id, criterion]));
+    expect(byId.get('C01')?.allowed_evidence_ids).toEqual([REALISTIC_EVIDENCE_IDS.locationPhoto]);
+    expect(byId.get('C02')?.allowed_evidence_ids).toEqual([REALISTIC_EVIDENCE_IDS.locationPhoto]);
+    expect(byId.get('C03')?.allowed_evidence_ids).toEqual([
+      REALISTIC_EVIDENCE_IDS.l3Observations,
+      REALISTIC_EVIDENCE_IDS.l4Observations,
+    ]);
+    for (const id of ['C04.1', 'C04.2', 'C04.3']) {
+      expect(byId.get(id)?.allowed_evidence_ids).toEqual([
+        REALISTIC_EVIDENCE_IDS.l3Observations,
+        REALISTIC_EVIDENCE_IDS.l4Observations,
+      ]);
+    }
+    const allAllowed = new Set(context.criteria.flatMap((criterion) => criterion.allowed_evidence_ids));
+    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.trayPhoto)).toBe(false);
+    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.carePhoto)).toBe(false);
+    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.measurements)).toBe(false);
+    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.equipmentAnswers)).toBe(false);
+    expect(loadReviewerPrompt()).toContain('allowed_evidence_ids');
+    expect(loadReviewerPrompt()).toContain('Пример структуры');
+  });
+
+  it('accepts a valid full realistic response with three photos and seven evidence records', async () => {
+    let capturedBody: Record<string, unknown> | undefined;
+    const fetchMock = (async (_url: URL | RequestInfo, init?: RequestInit) => {
+      capturedBody = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({
+        model: 'GigaChat-4-708B-A41B:1.2.17.11',
+        choices: [{
+          finish_reason: 'stop',
+          message: { content: JSON.stringify(realisticCandidate()) },
+        }],
+        usage: { prompt_tokens: 4308, completion_tokens: 749, total_tokens: 5057 },
+      }), {
+        status: 200,
+        headers: { 'content-type': 'application/json', 'x-request-id': 'req-realistic-ok' },
+      });
+    }) as typeof fetch;
+
+    const result = await processReviewRequest(realisticFullRequest(), {
+      env: baseEnv,
+      fetchImpl: fetchMock,
+      promptText: loadReviewerPrompt(),
+    });
+    expect(result.httpStatus).toBe(200);
+    expect(result.body.status).toBe('ok');
+    if (result.body.status !== 'ok') return;
+    expect(result.body.report.criteria).toHaveLength(6);
+    expect(result.body.provenance).toMatchObject({
+      photosSent: 3,
+      evidenceCount: 7,
+      criteriaCount: 6,
+      requestId: 'req-realistic-ok',
+    });
+    const requestBody = capturedBody as { messages?: unknown[]; response_format?: unknown };
+    expect(requestBody.messages).toBeDefined();
+    const serialized = JSON.stringify(requestBody);
+    expect(serialized).toContain(REALISTIC_EVIDENCE_IDS.trayPhoto);
+    expect(serialized).toContain(REALISTIC_EVIDENCE_IDS.locationPhoto);
+    expect(serialized).not.toContain(TEST_KEY);
+  });
+
+  it('still rejects the reproduced wrong-photo reference with exact issues and logs issueCodes only', async () => {
+    const { logger, logs } = captureLogger();
+    const badCandidate = realisticCandidate({
+      C02: {
+        evidence_ids: [REALISTIC_EVIDENCE_IDS.trayPhoto],
+        status: 'supported',
+        explanation: 'На фото области рядом с лотком видно свободное пространство.',
+      },
+    });
+    const fetchMock = (async () => new Response(JSON.stringify({
+      model: 'GigaChat-4-708B-A41B:1.2.17.11',
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(badCandidate) } }],
+      usage: { prompt_tokens: 4308, completion_tokens: 749, total_tokens: 5057 },
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'x-request-id': 'req-realistic-bad' },
+    })) as typeof fetch;
+
+    const result = await processReviewRequest(realisticFullRequest(), {
+      env: baseEnv,
+      fetchImpl: fetchMock,
+      logger,
+      promptText: loadReviewerPrompt(),
+    });
+    expect(result.httpStatus).toBe(502);
+    expect(result.body.status).toBe('error');
+    if (result.body.status !== 'error') return;
+    expect(result.body.error.code).toBe('review_validation_failed');
+    expect(result.body.error.issues).toEqual([
+      'C02.evidence_ids.invalid_reference',
+      'C02.required_evidence_kind_missing:location_photo',
+    ]);
+    expect(result.body).not.toHaveProperty('report');
+    const validationLog = logs.find((entry) => entry.errorCode === 'review_validation_failed') as
+      | { issueCodes?: string[] }
+      | undefined;
+    expect(validationLog?.issueCodes).toEqual([
+      'C02.evidence_ids.invalid_reference',
+      'C02.required_evidence_kind_missing:location_photo',
+    ]);
+    const logText = JSON.stringify(logs);
+    expect(logText).not.toContain(TEST_KEY);
+    expect(logText).not.toContain('свободное пространство');
+    expect(logText).not.toContain('data:image');
   });
 });
 

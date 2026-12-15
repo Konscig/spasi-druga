@@ -1571,6 +1571,7 @@ textarea:disabled {
 /* Full-screen step inside the mobile viewport */
 
 .step-screen {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -1824,14 +1825,20 @@ textarea:disabled {
   width: 22px;
   height: 22px;
   flex: 0 0 22px;
+  border: 1px solid var(--color-border-strong);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-bg-surface));
-  color: var(--color-primary);
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+  font-weight: 700;
 }
 
-.evidence-checklist-mark .icon {
-  width: 14px;
-  height: 14px;
+.evidence-checklist-caption {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
 }
 
 .unknown-button {
@@ -3481,4 +3488,192 @@ textarea:disabled {
   .map-node-marker {
     transition: none !important;
   }
+}
+
+/* UX review fixes: stop confirmation, photo preview/summary, consent composition */
+
+.step-toolbar-spacer {
+  flex: 0 0 auto;
+  width: var(--touch-min);
+  min-height: var(--touch-min);
+}
+
+.stop-confirm-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-ink) 48%, transparent);
+}
+
+.stop-confirm-card {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 320px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sheet);
+  background: var(--color-bg-surface);
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--color-ink) 24%, transparent);
+  outline: none;
+}
+
+.stop-confirm-card:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+.stop-confirm-card h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-h2-size);
+  line-height: var(--text-h2-line);
+  overflow-wrap: anywhere;
+}
+
+.stop-confirm-card p {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+}
+
+.stop-confirm-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.upload-zone .upload-zone-hint {
+  color: var(--color-ink-secondary);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+}
+
+.photo-saved-card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-bg-surface));
+  color: var(--color-ink);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.photo-saved-thumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-photo);
+  background: var(--color-bg-surface);
+}
+
+.photo-saved-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.photo-saved-info p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.photo-saved-title {
+  color: var(--color-success);
+  font-weight: 700;
+}
+
+.photo-saved-file {
+  color: var(--color-ink);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+  font-weight: 700;
+}
+
+.photo-saved-detail {
+  color: var(--color-ink-secondary);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+}
+
+.step-summary-list {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.step-summary-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+}
+
+.step-summary-thumb {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-photo);
+  background: var(--color-bg-paper);
+}
+
+.step-summary-body {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.step-summary-body strong {
+  color: var(--color-ink-secondary);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.step-summary-body span {
+  color: var(--color-ink);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.consent-summary {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: color-mix(in srgb, var(--color-sky) 65%, var(--color-bg-surface));
+  color: var(--color-ink);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+  overflow-wrap: anywhere;
+}
+
+.q0-safety-warning {
+  margin: 0;
 }

@@ -48,6 +48,32 @@ export type ContextValidation =
   | { success: true; data: ReviewContext }
   | { success: false; issues: string[] };
 
+export function evidenceMatchesCriterion(
+  definition: ReviewCriterionDefinition,
+  evidence: Pick<ReviewEvidenceDescriptor, 'id' | 'kind'>,
+): boolean {
+  const idConstraint = definition.allowedEvidenceIds !== undefined || definition.requiredEvidenceIds !== undefined;
+  const kindConstraint = definition.allowedEvidenceKinds !== undefined || definition.requiredEvidenceKinds !== undefined;
+  if (!idConstraint && !kindConstraint) return true;
+
+  const allowedIds = new Set([...(definition.allowedEvidenceIds ?? []), ...(definition.requiredEvidenceIds ?? [])]);
+  const allowedKinds = new Set([
+    ...(definition.allowedEvidenceKinds ?? []),
+    ...(definition.requiredEvidenceKinds ?? []),
+  ]);
+  return (!idConstraint || allowedIds.has(evidence.id))
+    && (!kindConstraint || allowedKinds.has(evidence.kind));
+}
+
+export function allowedEvidenceIdsForCriterion(
+  definition: ReviewCriterionDefinition,
+  evidence: readonly Pick<ReviewEvidenceDescriptor, 'id' | 'kind'>[],
+): string[] {
+  return evidence
+    .filter((item) => evidenceMatchesCriterion(definition, item))
+    .map((item) => item.id);
+}
+
 function duplicates(values: readonly string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];

@@ -152,20 +152,19 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-export async function buildRealReviewRequest(
-  state: QuestEngineState,
-  photos: StoredPhoto[],
-  quest: QuestContent,
-): Promise<ReviewRequest> {
-  const snapshotId = buildReviewSnapshotId(state);
-  if (!snapshotId) {
-    throw new ReviewRequestBuildError('Ревью доступно только после завершения или остановки маршрута.');
-  }
-  if (state.routeStatus !== 'completed' && state.routeStatus !== 'stopped') {
-    throw new ReviewRequestBuildError('Ревью доступно только после завершения или остановки маршрута.');
-  }
+type CollectedReviewRecord = {
+  event: QuestEngineState['events'][number];
+  kind: string;
+  unknown: boolean;
+  text: string | undefined;
+  stageId: string | undefined;
+  observedAt: string | undefined;
+  storedPhoto: StoredPhoto | undefined;
+  photo: StoredPhoto | undefined;
+};
 
-  const records = state.events
+function collectReviewRecords(state: QuestEngineState, photos: StoredPhoto[]): CollectedReviewRecord[] {
+  return state.events
     .filter((event) => event.type === 'evidence_recorded')
     .map((event) => {
       const rawKind = typeof event.data.kind === 'string' ? event.data.kind.trim() : '';
@@ -185,11 +184,13 @@ export async function buildRealReviewRequest(
         && storedPhoto.blob.size <= MAX_PHOTO_BYTES
         ? storedPhoto
         : undefined;
-      return { event, kind, unknown, text, stageId, observedAt, photo };
+      return { event, kind, unknown, text, stageId, observedAt, storedPhoto, photo };
     })
     .filter((record) => record.kind.length > 0)
     .slice(-MAX_REVIEW_EVIDENCE);
+}
 
+function selectReviewPhotoIndexes(records: CollectedReviewRecord[]): Set<number> {
   const selectedPhotoIndexes = new Set<number>();
   const seenPhotoIds = new Set<string>();
   for (let index = records.length - 1; index >= 0 && selectedPhotoIndexes.size < MAX_REVIEW_PHOTOS; index -= 1) {
@@ -198,6 +199,76 @@ export async function buildRealReviewRequest(
     seenPhotoIds.add(photo.id);
     selectedPhotoIndexes.add(index);
   }
+  return selectedPhotoIndexes;
+}
+
+export type ReviewComposition = {
+  photoNames: string[];
+  excludedPhotoNames: string[];
+  evidenceCount: number;
+};
+
+/**
+ * Mirrors the outgoing payload selection so the consent screen can name the
+ * exact photos and evidence count without sending anything.
+ */
+export function summarizeRealReviewComposition(
+  state: QuestEngineState,
+  photos: StoredPhoto[],
+): ReviewComposition {
+  if (state.routeStatus !== 'completed' && state.routeStatus !== 'stopped') {
+    return { photoNames: [], excludedPhotoNames: [], evidenceCount: 0 };
+  }
+  const records = collectReviewRecords(state, photos);
+  const selectedPhotoIndexes = selectReviewPhotoIndexes(records);
+  const photoNames: string[] = [];
+  const excludedPhotoNames: string[] = [];
+  records.forEach((record, index) => {
+    if (record.unknown || !record.storedPhoto) return;
+    if (selectedPhotoIndexes.has(index) && record.photo) {
+      photoNames.push(record.storedPhoto.fileName);
+    } else {
+      excludedPhotoNames.push(record.storedPhoto.fileName);
+    }
+  });
+
+  let evidenceCount = 0;
+  let totalTextLength = 0;
+  records.forEach((record, index) => {
+    let text: string | undefined;
+    if (record.text) {
+      const remaining = MAX_TOTAL_EVIDENCE_TEXT_LENGTH - totalTextLength;
+      if (remaining > 0) {
+        const candidate = record.text.slice(0, Math.min(MAX_EVIDENCE_TEXT_LENGTH, remaining)).trim();
+        if (candidate) {
+          text = candidate;
+          totalTextLength += candidate.length;
+        }
+      }
+    }
+    if (!text && !selectedPhotoIndexes.has(index)) return;
+    if (evidenceCount >= MAX_REVIEW_EVIDENCE) return;
+    evidenceCount += 1;
+  });
+
+  return { photoNames, excludedPhotoNames, evidenceCount };
+}
+
+export async function buildRealReviewRequest(
+  state: QuestEngineState,
+  photos: StoredPhoto[],
+  quest: QuestContent,
+): Promise<ReviewRequest> {
+  const snapshotId = buildReviewSnapshotId(state);
+  if (!snapshotId) {
+    throw new ReviewRequestBuildError('Ревью доступно только после завершения или остановки маршрута.');
+  }
+  if (state.routeStatus !== 'completed' && state.routeStatus !== 'stopped') {
+    throw new ReviewRequestBuildError('Ревью доступно только после завершения или остановки маршрута.');
+  }
+
+  const records = collectReviewRecords(state, photos);
+  const selectedPhotoIndexes = selectReviewPhotoIndexes(records);
 
   const photoDataUrls = new Map<number, string>();
   await Promise.all(Array.from(selectedPhotoIndexes).map(async (index) => {

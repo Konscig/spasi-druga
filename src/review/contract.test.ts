@@ -248,6 +248,8 @@ describe('final review response contract', () => {
     }
 
     expect(detectProhibitedExplanation('На фото виден свободный проход к лотку.')).toEqual([]);
+    expect(detectProhibitedExplanation('Данных для оценки уровня шума недостаточно.')).toEqual([]);
+    expect(detectProhibitedExplanation('Оценка 5 из 5.')).toContain('explanation_prohibited_score');
   });
 
   it('rejects malformed or contradictory contexts before validating model output', () => {

@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import {
+  evidenceMatchesCriterion,
   reviewStatuses,
   validateReviewContext,
   type ReviewContext,
-  type ReviewCriterionDefinition,
-  type ReviewEvidenceDescriptor,
 } from './context';
 
 export const educationalReviewContext: ReviewContext = {
@@ -166,23 +165,6 @@ export function detectProhibitedExplanation(explanation: string): ProhibitedExpl
     .map(({ code }) => code);
 }
 
-function matchesEvidenceAllowlist(
-  definition: ReviewCriterionDefinition,
-  evidence: ReviewEvidenceDescriptor,
-): boolean {
-  const idConstraint = definition.allowedEvidenceIds !== undefined || definition.requiredEvidenceIds !== undefined;
-  const kindConstraint = definition.allowedEvidenceKinds !== undefined || definition.requiredEvidenceKinds !== undefined;
-  if (!idConstraint && !kindConstraint) return true;
-
-  const allowedIds = new Set([...(definition.allowedEvidenceIds ?? []), ...(definition.requiredEvidenceIds ?? [])]);
-  const allowedKinds = new Set([
-    ...(definition.allowedEvidenceKinds ?? []),
-    ...(definition.requiredEvidenceKinds ?? []),
-  ]);
-  return (!idConstraint || allowedIds.has(evidence.id))
-    && (!kindConstraint || allowedKinds.has(evidence.kind));
-}
-
 export function validateReviewResponse(
   input: unknown,
   context: ReviewContext = educationalReviewContext,
@@ -235,13 +217,13 @@ export function validateReviewResponse(
         issues.push(`${criterion.criterion_id}.evidence_ids.unknown_reference`);
         continue;
       }
-      if (!matchesEvidenceAllowlist(definition, evidence)) {
+      if (!evidenceMatchesCriterion(definition, evidence)) {
         issues.push(`${criterion.criterion_id}.evidence_ids.invalid_reference`);
       }
     }
 
     const hasAvailableAllowedEvidence = context.evidence.some((evidence) => (
-      matchesEvidenceAllowlist(definition, evidence)
+      evidenceMatchesCriterion(definition, evidence)
     ));
 
     if (criterion.status === 'supported' && criterion.evidence_ids.length === 0) {
