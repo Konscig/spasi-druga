@@ -8,27 +8,12 @@ import {
   type ReviewLogger,
   type ReviewServiceDeps,
 } from './review-service';
-import {
-  createCommentProcessor,
-  type CommentProcessor,
-} from './comment-service';
-import {
-  createStoryProcessor,
-  type StoryProcessor,
-} from './story-service';
 
 export const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
-export const MAX_COMMENT_REQUEST_BYTES = 16 * 1024;
-export const MAX_STORY_REQUEST_BYTES = 8 * 1024;
 export const DEFAULT_REVIEW_SERVER_PORT = 8787;
 export const REVIEW_SERVER_HOST = '127.0.0.1';
 
-export type ReviewServerDeps = ReviewServiceDeps & {
-  commentProcessor?: CommentProcessor;
-  commentCacheTtlMs?: number;
-  storyProcessor?: StoryProcessor;
-  storyCacheTtlMs?: number;
-};
+export type ReviewServerDeps = ReviewServiceDeps;
 
 class HttpRequestError extends Error {
   constructor(
@@ -137,24 +122,7 @@ export function createReviewHttpHandler(
   deps: ReviewServerDeps = {},
 ): (request: IncomingMessage, response: ServerResponse) => void {
   const logger = deps.logger ?? createDefaultLogger();
-  const {
-    commentProcessor: providedCommentProcessor,
-    commentCacheTtlMs,
-    storyProcessor: providedStoryProcessor,
-    storyCacheTtlMs,
-    ...serviceDeps
-  } = deps;
-  const resolvedDeps: ReviewServiceDeps = { ...serviceDeps, logger };
-  const commentProcessor = providedCommentProcessor ?? createCommentProcessor({
-    ...serviceDeps,
-    logger,
-    ...(commentCacheTtlMs !== undefined ? { cacheTtlMs: commentCacheTtlMs } : {}),
-  });
-  const storyProcessor = providedStoryProcessor ?? createStoryProcessor({
-    ...serviceDeps,
-    logger,
-    ...(storyCacheTtlMs !== undefined ? { cacheTtlMs: storyCacheTtlMs } : {}),
-  });
+  const resolvedDeps: ReviewServiceDeps = { ...deps, logger };
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', `http://${REVIEW_SERVER_HOST}`);
@@ -167,64 +135,6 @@ export function createReviewHttpHandler(
         return;
       }
       writeJson(response, 200, getHealthResponse(resolvedDeps.env ?? process.env));
-      return;
-    }
-
-    if (url.pathname === '/api/comment') {
-      if (method !== 'POST') {
-        response.setHeader('allow', 'POST');
-        writeApiError(response, 405, 'method_not_allowed', 'Метод не поддерживается.');
-        return;
-      }
-
-      const contentType = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
-      if (contentType !== 'application/json') {
-        writeApiError(response, 415, 'unsupported_media_type', 'Ожидается Content-Type: application/json.');
-        return;
-      }
-
-      let body: unknown;
-      try {
-        body = await readJsonBody(request, MAX_COMMENT_REQUEST_BYTES);
-      } catch (error) {
-        if (error instanceof HttpRequestError) {
-          writeApiError(response, error.status, error.code, error.message);
-          return;
-        }
-        throw error;
-      }
-
-      const result = await commentProcessor.handle(body);
-      writeJson(response, result.httpStatus, result.body);
-      return;
-    }
-
-    if (url.pathname === '/api/story') {
-      if (method !== 'POST') {
-        response.setHeader('allow', 'POST');
-        writeApiError(response, 405, 'method_not_allowed', 'Метод не поддерживается.');
-        return;
-      }
-
-      const contentType = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
-      if (contentType !== 'application/json') {
-        writeApiError(response, 415, 'unsupported_media_type', 'Ожидается Content-Type: application/json.');
-        return;
-      }
-
-      let body: unknown;
-      try {
-        body = await readJsonBody(request, MAX_STORY_REQUEST_BYTES);
-      } catch (error) {
-        if (error instanceof HttpRequestError) {
-          writeApiError(response, error.status, error.code, error.message);
-          return;
-        }
-        throw error;
-      }
-
-      const result = await storyProcessor.handle(body);
-      writeJson(response, result.httpStatus, result.body);
       return;
     }
 

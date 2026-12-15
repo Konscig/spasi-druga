@@ -8,8 +8,6 @@ export type ReviewMockHandler = (route: Route, request: Request) => Promise<void
 
 export type AiMockState = {
   health: 'available' | 'unconfigured' | 'unreachable';
-  comment: 'ok' | 'error';
-  story: 'ok' | 'error';
   reviewHandler: ReviewMockHandler | null;
   reviewRequests: Array<{ url: string; body: unknown }>;
 };
@@ -27,61 +25,10 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
 
   const state: AiMockState = {
     health: 'available',
-    comment: 'ok',
-    story: 'ok',
     reviewHandler: null,
     reviewRequests: [],
   };
   aiMockStates.set(page, state);
-
-  await page.route('**/api/comment', async (route) => {
-    if (state.comment === 'ok') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          status: 'ok',
-          mode: 'real_ai',
-          text: 'Короткая учебная подсказка.',
-        }),
-      });
-    } else {
-      await route.fulfill({
-        status: 503,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          status: 'error',
-          mode: 'real_ai',
-          error: { code: 'provider_not_configured', message: 'Серверный ИИ не настроен.' },
-        }),
-      });
-    }
-  });
-
-  await page.route('**/api/story', async (route) => {
-    if (state.story === 'ok') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          status: 'ok',
-          mode: 'real_ai',
-          title: 'Учебная история',
-          text: 'Короткая история для проверки интерфейса.',
-        }),
-      });
-    } else {
-      await route.fulfill({
-        status: 503,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          status: 'error',
-          mode: 'real_ai',
-          error: { code: 'provider_not_configured', message: 'Серверный ИИ не настроен.' },
-        }),
-      });
-    }
-  });
 
   await page.route('**/api/health', async (route) => {
     if (state.health === 'unreachable') {
@@ -122,8 +69,6 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
             responseFormat: null,
             issues: ['missing_api_key'],
           },
-        comment: { available: configured },
-        story: { available: configured },
       }),
     });
   });

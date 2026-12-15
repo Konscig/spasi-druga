@@ -3,6 +3,7 @@ import { MotionConfig, motion } from 'motion/react';
 import { JournalAlbum, type JournalAlbumEntry } from './JournalAlbum';
 import { QuestStoryCard } from './QuestStoryCard';
 import { StepNoteCard } from './StepNoteCard';
+import { environmentChecklistItems } from './stepCopy';
 import { clearQuestStorySeen, hasSeenQuestStory, markQuestStorySeen } from './story-client';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import {
@@ -1490,6 +1491,19 @@ export function App() {
                         stepId={currentStage.id}
                         evidenceKind={stepView.evidenceKind}
                       />
+                      {photos.some((photo) => photo.stageId === currentStage.id) && !photoKinds.has(stepView.evidenceKind) && (
+                        <p className="photo-saved-note" role="status">Фото сохранено. GigaChat рассмотрит его в финальном ревью после вашего согласия.</p>
+                      )}
+                      {stepView.evidenceKind === 'environment_checklist' && (
+                        <ul className="evidence-checklist" aria-label="Что проверить">
+                          {environmentChecklistItems.map((item) => (
+                            <li key={item}>
+                              <span className="evidence-checklist-mark" aria-hidden="true"><CheckIcon /></span>
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       {photoKinds.has(stepView.evidenceKind) ? (
                         <div className="upload-zone">
                           <CameraIcon />

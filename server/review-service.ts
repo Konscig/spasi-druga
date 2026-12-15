@@ -244,16 +244,12 @@ export function getHealthResponse(env: NodeJS.ProcessEnv = process.env): {
   status: 'ok';
   service: 'spasi-druga-review-mediator';
   provider: ProviderStatus;
-  comment: { available: boolean };
-  story: { available: boolean };
 } {
   const provider = inspectProviderStatus(env);
   return {
     status: 'ok',
     service: 'spasi-druga-review-mediator',
     provider,
-    comment: { available: provider.configured },
-    story: { available: provider.configured },
   };
 }
 

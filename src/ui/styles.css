@@ -1786,6 +1786,54 @@ textarea:disabled {
   height: 32px;
 }
 
+.photo-saved-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-bg-surface));
+  color: var(--color-success);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+}
+
+.evidence-checklist {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  list-style: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.evidence-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: var(--text-small-size);
+  line-height: var(--text-small-line);
+  overflow-wrap: anywhere;
+}
+
+.evidence-checklist-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-bg-surface));
+  color: var(--color-primary);
+}
+
+.evidence-checklist-mark .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .unknown-button {
   align-self: flex-start;
 }
