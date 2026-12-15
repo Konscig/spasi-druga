@@ -271,9 +271,13 @@ function apply(
   event: QuestEvent,
   now: number,
   changes: Partial<QuestEngineState> = {},
+  extraData: Record<string, string | number | boolean | null> = {},
 ): EngineResult {
   return {
-    state: appendEvent({ ...state, ...changes }, event.type.toLowerCase(), eventData(event), now),
+    state: appendEvent({ ...state, ...changes }, event.type.toLowerCase(), {
+      ...eventData(event),
+      ...extraData,
+    }, now),
     outcome: 'applied',
   };
 }
@@ -292,7 +296,7 @@ function stop(
     stageStatus: 'unavailable',
     waitUntil: null,
     stopReason: reason,
-  });
+  }, state.currentStageId === null ? {} : { stageId: state.currentStageId });
 }
 
 function activeGate(state: QuestEngineState, event: QuestEvent, now: number): EngineResult | null {
@@ -360,7 +364,7 @@ export function reduceQuest(
         stageStatus: 'unavailable',
         waitUntil: null,
         stopReason: 'not_applicable',
-      });
+      }, state.currentStageId === null ? {} : { stageId: state.currentStageId });
     }
     return apply(state, event, now, changes);
   }
@@ -391,7 +395,7 @@ export function reduceQuest(
           ownerName: event.profile?.ownerName?.trim() || null,
           petName: event.profile?.petName?.trim() || null,
         },
-      });
+      }, state.currentStageId === null ? {} : { stageId: state.currentStageId });
     }
 
     const complete = event.applicability === 'applicable' && event.safety === 'clear';

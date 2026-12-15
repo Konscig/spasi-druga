@@ -159,6 +159,34 @@ describe('deterministic quest engine', () => {
     expect(stopped.state.currentStageId).toBeNull();
   });
 
+  it('records the active stage on stop events without changing route state validation', () => {
+    let state = startedState();
+    state = send(state, { type: 'ACTION_RECORDED', stageId: 'L1' }).state;
+
+    const stopped = send(state, { type: 'STOP_REQUESTED' }, startTime + 2);
+    expect(stopped.state.routeStatus).toBe('stopped');
+    expect(stopped.state.stopReason).toBe('user');
+    expect(stopped.state.events.at(-1)).toMatchObject({
+      type: 'stop_requested',
+      data: { stageId: 'L1' },
+    });
+    expect(questEngineStateSchema.safeParse(stopped.state).success).toBe(true);
+
+    const riskStopped = send(state, { type: 'SAFETY_CHECKED', safety: 'risk_reported' }, startTime + 3);
+    expect(riskStopped.state.events.at(-1)).toMatchObject({
+      type: 'safety_checked',
+      data: { safety: 'risk_reported', stageId: 'L1' },
+    });
+    expect(questEngineStateSchema.safeParse(riskStopped.state).success).toBe(true);
+
+    const q0Risk = send(createInitialQuestState(quest), {
+      type: 'INTAKE_ANSWERED',
+      applicability: 'unknown',
+      safety: 'risk_reported',
+    });
+    expect(q0Risk.state.events.at(-1)?.data).not.toHaveProperty('stageId');
+  });
+
   it('blocks a normal check without required evidence but always permits a safe stop', () => {
     let state = startedState();
     state = send(state, { type: 'ACTION_RECORDED', stageId: 'L1' }).state;
