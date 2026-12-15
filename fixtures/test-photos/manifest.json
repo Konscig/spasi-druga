@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "description": "Owner-provided test photos converted from HEIC to metadata-free JPEG. Expected visual flags for the educational review mockup; not a veterinary diagnosis.",
+  "photos": [
+    {
+      "id": "litter-next-to-food",
+      "file": "litter-next-to-food.jpg",
+      "sourceFile": "IMG_2943.HEIC",
+      "width": 2048,
+      "height": 1536,
+      "stageId": "L1",
+      "evidenceKind": "location_photo",
+      "verdict": "bad",
+      "verdictLabel": "Плохо",
+      "title": "Лоток рядом с едой и водой",
+      "finding": "Лоток стоит вплотную к мискам с водой и кормом. Миски лучше вынести в отдельную зону, подальше от лотка.",
+      "highlight": {
+        "left": 28,
+        "top": 8,
+        "width": 41,
+        "height": 91,
+        "label": "Плохо: лоток рядом с едой и водой"
+      },
+      "sourceIds": ["aafp-isfm-2014", "aafp-isfm-2013", "cornell-house-soiling"]
+    },
+    {
+      "id": "litter-used-urine",
+      "file": "litter-used-urine.jpg",
+      "sourceFile": "IMG_2942.HEIC",
+      "width": 2048,
+      "height": 1536,
+      "stageId": "L2",
+      "evidenceKind": "tray_photo",
+      "verdict": "positive",
+      "verdictLabel": "Отлично!",
+      "title": "Кошка пописяла в лоток — это отлично",
+      "finding": "Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?",
+      "highlight": {
+        "left": 19,
+        "top": 30,
+        "width": 37,
+        "height": 51,
+        "label": "Отлично! Лоток используется — не забывай убирать"
+      },
+      "sourceIds": ["aafp-isfm-2014", "cornell-house-soiling"]
+    },
+    {
+      "id": "litter-cramped-bathroom",
+      "file": "litter-cramped-bathroom.jpg",
+      "sourceFile": "IMG_2944.HEIC",
+      "width": 2048,
+      "height": 1536,
+      "stageId": "L1",
+      "evidenceKind": "location_photo",
+      "verdict": "attention",
+      "verdictLabel": "Внимание",
+      "title": "Тесный угол рядом со стиральной машиной",
+      "finding": "Лоток стоит между стиральной машиной, туалетом и хозинвентарём. Проверьте, легко ли котику подойти и нет ли рядом шума.",
+      "highlight": {
+        "left": 35,
+        "top": 40,
+        "width": 25,
+        "height": 25,
+        "label": "Проверьте свободный доступ и шум"
+      },
+      "sourceIds": ["aafp-isfm-2014", "cornell-house-soiling"]
+    }
+  ]
+}
