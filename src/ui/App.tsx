@@ -3,6 +3,10 @@ import { MotionConfig, motion } from 'motion/react';
 import { JournalAlbum, type JournalAlbumEntry } from './JournalAlbum';
 import { QuestStoryCard } from './QuestStoryCard';
 import { StepNoteCard } from './StepNoteCard';
+import { StageBriefCollapsed, StageBriefFull } from './StageBrief';
+import { ReviewSources, SourcesNote, StageSources } from './evidenceSources';
+import { TestPhotoReviewPreview } from './TestPhotoReviewPreview';
+import { CleaningFrequencyQuiz } from './CleaningFrequencyQuiz';
 import { PhotoPreparationError, preparePhotoForEvidence } from './photo-pipeline';
 import { environmentChecklistItems } from './stepCopy';
 import { clearQuestStorySeen, hasSeenQuestStory, markQuestStorySeen } from './story-client';
@@ -43,6 +47,7 @@ import {
   type StoredSession,
 } from '../storage/indexed-db';
 import { createEducationalExampleReport } from '../review/educational-example';
+import { syntheticReviewCriteria } from '../review/criteria';
 
 type StorageStatus = 'loading' | 'ready' | 'saving' | 'saved' | 'error' | 'incompatible';
 type MapNodeState = 'current' | 'passed' | 'stopped' | 'not_achieved' | 'locked';
@@ -65,6 +70,7 @@ type StepResult = {
 type StepView =
   | { kind: 'result' }
   | { kind: 'retry' }
+  | { kind: 'brief' }
   | { kind: 'action' }
   | { kind: 'evidence'; evidenceKind: keyof typeof evidenceLabels; position: number; total: number; revisitingUnknown: boolean }
   | { kind: 'observing' }
@@ -92,19 +98,19 @@ const educationalPreviewParameters: EngineTestParameters = engineTestParametersS
   label: 'TEST ONLY — not a product or veterinary rule',
   stageRules: {
     L1: {
-      requiredEvidenceKinds: ['location_photo', 'environment_checklist'],
+      requiredEvidenceKinds: ['location_photo', 'environment_checklist', 'knowledge_check'],
       observation: { mode: 'none' },
     },
     L2: {
-      requiredEvidenceKinds: ['tray_photo', 'measurements', 'equipment_answers'],
+      requiredEvidenceKinds: ['tray_photo', 'measurements', 'equipment_answers', 'knowledge_check'],
       observation: { mode: 'none' },
     },
     L3: {
-      requiredEvidenceKinds: ['use_mark', 'observations'],
+      requiredEvidenceKinds: ['use_mark', 'observations', 'knowledge_check'],
       observation: { mode: 'none' },
     },
     L4: {
-      requiredEvidenceKinds: ['care_photo', 'observations'],
+      requiredEvidenceKinds: ['care_photo', 'observations', 'knowledge_check'],
       observation: { mode: 'none' },
     },
   },
@@ -119,6 +125,7 @@ const evidenceLabels = {
   use_mark: 'Отметка о показе расположения',
   observations: 'Наблюдение или самоотчёт',
   care_photo: 'Фото чистого лотка',
+  knowledge_check: 'Проверь себя',
 } as const;
 
 const photoKinds = new Set(['location_photo', 'tray_photo', 'care_photo']);
@@ -282,6 +289,15 @@ function BookTabIcon() {
   );
 }
 
+function ReviewTabIcon() {
+  return (
+    <svg className="icon tab-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <rect x="5" y="4" width="14" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function LogoutIcon() {
   return (
     <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
@@ -294,7 +310,7 @@ export function App() {
   const [demoSession, setDemoSession] = useState(() => window.sessionStorage.getItem('spasi-demo-session') === 'active');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [activeTab, setActiveTab] = useState<'home' | 'journal'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'review' | 'journal'>('home');
   const [homeScreen, setHomeScreen] = useState<HomeScreen>('quests');
   const [stepModalOpen, setStepModalOpen] = useState(false);
   const [stepResult, setStepResult] = useState<StepResult | null>(null);
@@ -325,6 +341,11 @@ export function App() {
   const [resetting, setResetting] = useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
   const [safetyChoiceAttempted, setSafetyChoiceAttempted] = useState(false);
+  const [briefAcknowledged, setBriefAcknowledged] = useState(false);
+  const [briefReady, setBriefReady] = useState(false);
+  const [checklistSelections, setChecklistSelections] = useState<Record<string, string[]>>({});
+  const [theorySelections, setTheorySelections] = useState<Record<string, string>>({});
+  const [theoryFeedback, setTheoryFeedback] = useState<{ stageId: StageId; optionId: string; correct: boolean } | null>(null);
   const stepDialogRef = useRef<HTMLElement | null>(null);
   const stopConfirmDialogRef = useRef<HTMLDivElement | null>(null);
   const stopConfirmOpenRef = useRef(false);
@@ -334,6 +355,7 @@ export function App() {
   const storyDialogRef = useRef<HTMLElement | null>(null);
   const focusStagesOnOpenRef = useRef(false);
   const returnFocusIdRef = useRef('map-open-q0');
+  const reviewReturnTabRef = useRef<'home' | 'journal'>('home');
   const reviewInFlightRef = useRef(false);
   const reviewRequestSeqRef = useRef(0);
   const reviewAbortRef = useRef<AbortController | null>(null);
@@ -351,6 +373,14 @@ export function App() {
     window.sessionStorage.setItem('spasi-demo-session', 'active');
     setLoginPassword('');
     setDemoSession(true);
+  }
+
+  function resetStageLocalUi() {
+    setBriefAcknowledged(false);
+    setBriefReady(false);
+    setTheoryFeedback(null);
+    setTheorySelections({});
+    setChecklistSelections({});
   }
 
   function leaveDemo() {
@@ -372,6 +402,7 @@ export function App() {
     setRealStorageNote('');
     setStopConfirmOpen(false);
     setSafetyChoiceAttempted(false);
+    resetStageLocalUi();
   }
 
   function openStagesScreen() {
@@ -442,6 +473,7 @@ export function App() {
     setRetryDismissedFor(null);
     setEvidenceRevisit(false);
     setStopConfirmOpen(false);
+    resetStageLocalUi();
     setStoryOpen(false);
     setReviewOpen(false);
     setActiveTab('journal');
@@ -497,6 +529,29 @@ export function App() {
     }
   }
 
+  function openReviewTab() {
+    if (!stateRef.current) return;
+    reviewReturnTabRef.current = activeTab === 'journal' ? 'journal' : 'home';
+    setActiveTab('review');
+    if (stateRef.current.routeStatus === 'completed' || stateRef.current.routeStatus === 'stopped') {
+      openReviewScreen();
+      return;
+    }
+    // Preview mode: no health check, no review events and no engine transitions.
+    setReviewOpen(true);
+    setReviewPane('home');
+    setRealReviewError(null);
+    setRealStorageNote('');
+  }
+
+  function focusAfterReviewClose() {
+    window.setTimeout(() => {
+      const target = document.getElementById('open-review-button')
+        ?? document.getElementById('app-tab-review');
+      target?.focus();
+    }, 0);
+  }
+
   function closeReviewToMap() {
     setReviewOpen(false);
     setReviewPane('home');
@@ -504,9 +559,7 @@ export function App() {
     setRealStorageNote('');
     setActiveTab('home');
     setHomeScreen('quests');
-    window.setTimeout(() => {
-      document.getElementById('map-open-quest')?.focus();
-    }, 0);
+    focusAfterReviewClose();
   }
 
   function openStepModal(returnFocusId = 'stage-open-step') {
@@ -519,6 +572,7 @@ export function App() {
     setRetryDismissedFor(null);
     setStepResult(null);
     setStopConfirmOpen(false);
+    resetStageLocalUi();
     setStepModalOpen(true);
   }
 
@@ -529,6 +583,7 @@ export function App() {
     setRetryDismissedFor(null);
     setEvidenceRevisit(false);
     setStopConfirmOpen(false);
+    resetStageLocalUi();
     window.setTimeout(() => {
       const target = document.getElementById(returnId)
         ?? document.getElementById('stage-open-step')
@@ -574,13 +629,14 @@ export function App() {
     setReviewPane('home');
     setRealReviewError(null);
     setRealStorageNote('');
-    window.setTimeout(() => {
-      document.getElementById('open-review-button')?.focus();
-    }, 0);
+    if (activeTab === 'review') setActiveTab(reviewReturnTabRef.current);
+    focusAfterReviewClose();
   }
 
   function handleReviewBack() {
-    if (reviewPane === 'consent' || reviewPane === 'realSuccess' || reviewPane === 'realError') {
+    if (reviewIsPreview) {
+      closeReviewToMap();
+    } else if (reviewPane === 'consent' || reviewPane === 'realSuccess' || reviewPane === 'realError') {
       setReviewPane('home');
     } else {
       closeReview();
@@ -690,11 +746,13 @@ export function App() {
         setStepModalOpen(true);
         setStepResult(null);
         setEvidenceRevisit(false);
+        resetStageLocalUi();
       } else if (result.state.routeStatus !== 'active' && result.state.routeStatus !== current.routeStatus) {
         setStepModalOpen(false);
         setStepResult(null);
         setEvidenceRevisit(false);
         setStopConfirmOpen(false);
+        resetStageLocalUi();
         setQ0Open(false);
         setReviewOpen(false);
         setHomeScreen('outcome');
@@ -726,6 +784,7 @@ export function App() {
       setEvidenceDrafts({});
       setStopConfirmOpen(false);
       setSafetyChoiceAttempted(false);
+      resetStageLocalUi();
       setActiveTab('home');
       setHomeScreen('quests');
       setStepModalOpen(false);
@@ -1091,6 +1150,7 @@ export function App() {
   };
 
   const terminalRoute = engineState?.routeStatus === 'completed' || engineState?.routeStatus === 'stopped';
+  const reviewIsPreview = reviewOpen && Boolean(engineState) && !terminalRoute;
 
   const candidateKinds = currentStage?.candidateEvidenceKinds ?? [];
   const knownEvidenceKinds = engineState?.evidenceKinds ?? [];
@@ -1104,12 +1164,28 @@ export function App() {
     ? [...photos].reverse().find((photo) => photo.stageId === currentStage.id)
     : undefined;
   const reviewComposition = engineState ? summarizeRealReviewComposition(engineState, photos) : null;
+  const theory = currentStage?.theory;
+  const selectedTheoryOptionId = currentStage ? theorySelections[currentStage.id] ?? '' : '';
+  const selectedTheoryOption = theory?.options.find((option) => option.id === selectedTheoryOptionId);
+  const currentTheoryFeedback = theoryFeedback && currentStage && theoryFeedback.stageId === currentStage.id
+    ? theoryFeedback
+    : null;
+  const theoryIsCorrect = Boolean(
+    currentStage
+    && selectedTheoryOption
+    && currentTheoryFeedback?.correct
+    && currentTheoryFeedback.optionId === selectedTheoryOption.id,
+  );
+  const selectedChecklistItems = currentStage ? checklistSelections[currentStage.id] ?? [] : [];
+  const allChecklistChecked = environmentChecklistItems.every((item) => selectedChecklistItems.includes(item));
 
   let stepView: StepView = { kind: 'check', ready: false };
   if (stepResult) {
     stepView = { kind: 'result' };
   } else if (currentStage && engineState) {
-    if (engineState.stageStatus === 'observing') {
+    if (!briefAcknowledged) {
+      stepView = { kind: 'brief' };
+    } else if (engineState.stageStatus === 'observing') {
       stepView = { kind: 'observing' };
     } else if (engineState.stageStatus === 'awaiting_policy') {
       stepView = { kind: 'awaiting_policy' };
@@ -1170,6 +1246,14 @@ export function App() {
       return { kind, unknown: isUnknown, value, photo };
     });
   })();
+  const showCollapsedBrief = Boolean(
+    currentStage
+    && briefAcknowledged
+    && !stepResult
+    && stepView.kind !== 'brief'
+    && stepView.kind !== 'result'
+    && stepView.kind !== 'retry',
+  );
   const stepOpen = stepModalOpen && (Boolean(stepResult) || (engineState?.routeStatus === 'active' && Boolean(currentStage)));
   const stepViewKey = stepResult
     ? `result:${stepResult.stageId}`
@@ -1306,6 +1390,23 @@ export function App() {
     const focusId = window.setTimeout(() => stopConfirmDialogRef.current?.focus(), 0);
     return () => window.clearTimeout(focusId);
   }, [stopConfirmOpen]);
+
+  useEffect(() => {
+    setBriefAcknowledged(false);
+    setTheoryFeedback(null);
+    setTheorySelections({});
+    setChecklistSelections({});
+  }, [currentStage?.id]);
+
+  useEffect(() => {
+    if (!stepOpen || stepView.kind !== 'brief') {
+      setBriefReady(false);
+      return;
+    }
+    setBriefReady(false);
+    const timer = window.setTimeout(() => setBriefReady(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [stepOpen, stepView.kind, currentStage?.id, briefAcknowledged]);
 
   useEffect(() => {
     if (!q0Visible) return;
@@ -1527,6 +1628,13 @@ export function App() {
                 {...(stepView.kind === 'evidence' ? { 'data-testid': `evidence-${stepView.evidenceKind}` } : {})}
               >
                 <div className="step-scroll">
+                  {showCollapsedBrief && currentStage && (
+                    <StageBriefCollapsed
+                      key={`brief-collapsed:${currentStage.id}`}
+                      stage={currentStage}
+                      stageNumber={currentStageNumber}
+                    />
+                  )}
                   <motion.div
                     key={stepViewKey}
                     className="step-view-transition"
@@ -1544,6 +1652,8 @@ export function App() {
                       <p className="result-note">Глава пройдена — этот момент уже в дневнике.</p>
                       <button className="text-button result-diary-link" type="button" onClick={openJournalFromResult}>Открыть дневник</button>
                     </div>
+                  ) : stepView.kind === 'brief' && currentStage ? (
+                    <StageBriefFull stage={currentStage} stageNumber={currentStageNumber} />
                   ) : stepView.kind === 'retry' ? (
                     <div className="step-content step-center">
                       {errorNotice}
@@ -1559,8 +1669,8 @@ export function App() {
                       {actionNotice}
                       <p className="eyebrow">Шаг {currentStageNumber} из 4 · учебный черновик</p>
                       <h1 id="active-task-title">{currentStage.title}</h1>
-                      <StepNoteCard key={`${currentStage.id}:action`} stepId={currentStage.id} />
                       <p className="step-lead">{currentStage.draftContent.instruction}</p>
+                      <StepNoteCard key={`${currentStage.id}:action`} stepId={currentStage.id} />
                     </div>
                   ) : stepView.kind === 'evidence' && currentStage ? (
                     <div className="step-content">
@@ -1568,12 +1678,6 @@ export function App() {
                       {actionNotice}
                       <p className="eyebrow">Шаг {currentStageNumber} из 4 · свидетельство {stepView.position} из {stepView.total}</p>
                       <h1 id="active-task-title">{evidenceLabels[stepView.evidenceKind]}</h1>
-                      <StepNoteCard
-                        key={`${currentStage.id}:evidence:${stepView.evidenceKind}`}
-                        stepId={currentStage.id}
-                        evidenceKind={stepView.evidenceKind}
-                        revisitingUnknown={stepView.revisitingUnknown}
-                      />
                       {currentStageSavedPhoto && !photoKinds.has(stepView.evidenceKind) && (
                         <div className="photo-saved-card" role="status" data-testid="photo-saved-card">
                           {photoUrls[currentStageSavedPhoto.id] && (
@@ -1596,20 +1700,74 @@ export function App() {
                           </div>
                         </div>
                       )}
-                      {stepView.evidenceKind === 'environment_checklist' && (
+                      {stepView.evidenceKind === 'knowledge_check' ? (
                         <>
-                          <ul className="evidence-checklist" aria-label="Что проверить">
-                            {environmentChecklistItems.map((item, index) => (
-                              <li key={item}>
-                                <span className="evidence-checklist-mark" aria-hidden="true">{index + 1}</span>
-                                <span>{item}</span>
-                              </li>
+                          <fieldset className="choice-group theory-options" data-testid="theory-options">
+                            <legend>{currentStage.theory.question}</legend>
+                            {currentStage.theory.options.map((option) => (
+                              <label className="choice-card" key={option.id}>
+                                <input
+                                  type="radio"
+                                  name={`theory-${currentStage.id}`}
+                                  value={option.id}
+                                  checked={selectedTheoryOptionId === option.id}
+                                  disabled={!canInteract}
+                                  onChange={() => {
+                                    setTheorySelections((previous) => ({ ...previous, [currentStage.id]: option.id }));
+                                    setTheoryFeedback(null);
+                                  }}
+                                />
+                                <span><strong>{option.text}</strong></span>
+                              </label>
                             ))}
-                          </ul>
-                          <p className="evidence-checklist-caption">Проверьте все пункты списка, затем нажмите «Отметить».</p>
+                          </fieldset>
+                          {currentTheoryFeedback && (
+                            <div
+                              className={`theory-feedback ${currentTheoryFeedback.correct ? 'theory-feedback-correct' : 'theory-feedback-wrong'}`}
+                              role={currentTheoryFeedback.correct ? 'status' : 'alert'}
+                              data-testid="theory-feedback"
+                            >
+                              <strong>{currentTheoryFeedback.correct ? 'Отлично! Верно.' : 'Не совсем — попробуй ещё.'}</strong>
+                              <p>{currentStage.theory.explanation}</p>
+                              <StageSources stageId={currentStage.id} />
+                              <SourcesNote />
+                            </div>
+                          )}
                         </>
-                      )}
-                      {photoKinds.has(stepView.evidenceKind) ? (
+                      ) : stepView.evidenceKind === 'environment_checklist' ? (
+                        <>
+                          <fieldset className="evidence-checklist-fieldset">
+                            <legend className="visually-hidden">Условия для лотка</legend>
+                            <ul className="evidence-checklist" aria-label="Что проверить">
+                              {environmentChecklistItems.map((item) => {
+                                const checked = selectedChecklistItems.includes(item);
+                                return (
+                                  <li key={item}>
+                                    <label className="evidence-checklist-item">
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        disabled={!canInteract}
+                                        onChange={() => {
+                                          setChecklistSelections((previous) => {
+                                            const currentItems = previous[currentStage.id] ?? [];
+                                            const nextItems = checked
+                                              ? currentItems.filter((value) => value !== item)
+                                              : [...currentItems, item];
+                                            return { ...previous, [currentStage.id]: nextItems };
+                                          });
+                                        }}
+                                      />
+                                      <span>{item}</span>
+                                    </label>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </fieldset>
+                          <p className="evidence-checklist-caption">Отметьте выполненные условия, затем нажмите «Отметить».</p>
+                        </>
+                      ) : photoKinds.has(stepView.evidenceKind) ? (
                         <div className="upload-zone">
                           <CameraIcon />
                           <span>JPG, PNG или WebP · до 10 МБ</span>
@@ -1634,7 +1792,7 @@ export function App() {
                           />
                         </div>
                       ) : null}
-                      {!unknownEvidenceKinds.includes(stepView.evidenceKind) && (
+                      {stepView.evidenceKind !== 'knowledge_check' && !unknownEvidenceKinds.includes(stepView.evidenceKind) && (
                         <button
                           className="text-button unknown-button"
                           type="button"
@@ -1642,6 +1800,12 @@ export function App() {
                           onClick={() => recordEvidence(currentStage.id, stepView.evidenceKind, 'Пока неизвестно', true)}
                         >Пока неизвестно</button>
                       )}
+                      <StepNoteCard
+                        key={`${currentStage.id}:evidence:${stepView.evidenceKind}`}
+                        stepId={currentStage.id}
+                        evidenceKind={stepView.evidenceKind}
+                        revisitingUnknown={stepView.revisitingUnknown}
+                      />
                     </div>
                   ) : stepView.kind === 'observing' && engineState && engineState.waitUntil !== null ? (
                     <div className="step-content step-center">
@@ -1730,7 +1894,7 @@ export function App() {
                       <button
                         className="primary-button full-button"
                         type="button"
-                        onClick={() => { setStepResult(null); setEvidenceRevisit(false); }}
+                        onClick={() => { setStepResult(null); setEvidenceRevisit(false); resetStageLocalUi(); }}
                       >Следующий шаг <span aria-hidden="true">→</span></button>
                     ) : (
                       <button
@@ -1739,11 +1903,25 @@ export function App() {
                         onClick={() => { returnFocusIdRef.current = 'open-review-button'; closeStepModal(); }}
                       >К итогу <span aria-hidden="true">→</span></button>
                     )
+                  ) : stepView.kind === 'brief' && currentStage ? (
+                    briefReady ? (
+                      <button
+                        className="primary-button full-button"
+                        type="button"
+                        data-testid="begin-stage-button"
+                        onClick={() => setBriefAcknowledged(true)}
+                      >Приступить</button>
+                    ) : null
                   ) : stepView.kind === 'retry' && currentStage ? (
                     <button
                       className="primary-button full-button"
                       type="button"
-                      onClick={() => setRetryDismissedFor(currentStage.id)}
+                      onClick={() => {
+                        setRetryDismissedFor(currentStage.id);
+                        setTheoryFeedback(null);
+                        setTheorySelections({});
+                        setChecklistSelections({});
+                      }}
                     >Попробовать снова</button>
                   ) : stepView.kind === 'action' && currentStage ? (
                     <button
@@ -1753,7 +1931,44 @@ export function App() {
                       onClick={() => dispatch({ type: 'ACTION_RECORDED', stageId: currentStage.id })}
                     >Отметить действие</button>
                   ) : stepView.kind === 'evidence' && currentStage ? (
-                    photoKinds.has(stepView.evidenceKind) ? (
+                    stepView.evidenceKind === 'knowledge_check' ? (
+                      theoryIsCorrect && selectedTheoryOption ? (
+                        <button
+                          className="primary-button full-button"
+                          type="button"
+                          disabled={!canInteract}
+                          onClick={() => recordEvidence(
+                            currentStage.id,
+                            'knowledge_check',
+                            `Ответ: «${selectedTheoryOption.text}» — верно. ${currentStage.theory.explanation}`,
+                          )}
+                        >Продолжить</button>
+                      ) : (
+                        <button
+                          className="primary-button full-button"
+                          type="button"
+                          disabled={!canInteract || !selectedTheoryOption}
+                          onClick={() => {
+                            if (!selectedTheoryOption) return;
+                            setTheoryFeedback({
+                              stageId: currentStage.id,
+                              optionId: selectedTheoryOption.id,
+                              correct: selectedTheoryOption.id === currentStage.theory.correctOptionId,
+                            });
+                          }}
+                        >Ответить</button>
+                      )
+                    ) : stepView.evidenceKind === 'environment_checklist' ? (
+                      <button
+                        className="primary-button full-button"
+                        type="button"
+                        disabled={!canInteract || !allChecklistChecked}
+                        onClick={() => {
+                          const orderedItems = environmentChecklistItems.filter((item) => selectedChecklistItems.includes(item));
+                          recordEvidence(currentStage.id, 'environment_checklist', `Проверено: ${orderedItems.join('; ')}`);
+                        }}
+                      >Отметить</button>
+                    ) : photoKinds.has(stepView.evidenceKind) ? (
                       <label className="primary-button full-button file-primary-button">
                         Добавить фото
                         <input
@@ -2177,7 +2392,7 @@ export function App() {
                 ) : null}
               </div>
             </motion.section>
-          ) : reviewOpen && terminalRoute && engineState ? (
+          ) : reviewOpen && engineState ? (
             <motion.section
               key="review-screen"
               className="step-screen review-screen"
@@ -2193,7 +2408,7 @@ export function App() {
                 <button
                   className="back-button"
                   type="button"
-                  aria-label={reviewPane === 'home' || reviewPane === 'pending' ? 'Назад к итогу' : 'Назад к режимам ревью'}
+                  aria-label={reviewIsPreview ? 'Назад к разделам' : reviewPane === 'home' || reviewPane === 'pending' ? 'Назад к итогу' : 'Назад к режимам ревью'}
                   onClick={handleReviewBack}
                 >
                   <BackIcon />
@@ -2214,7 +2429,24 @@ export function App() {
                     <div className={reviewPane === 'pending' || reviewPane === 'realError' ? 'step-content step-center' : 'step-content'}>
                       {errorNotice}
                       {actionNotice}
-                      {reviewPane === 'home' && (
+                      {reviewIsPreview && (
+                        <>
+                          <p className="eyebrow">Предпросмотр ревью</p>
+                          <h1 id="review-title">Итоговое ревью</h1>
+                          <p className="step-lead">Ревью откроется после завершения или остановки маршрута. Сейчас можно посмотреть, как оно устроено, и примеры разбора тестовых фото.</p>
+                          <section className="review-criteria" data-testid="review-criteria" aria-labelledby="review-criteria-title">
+                            <h2 id="review-criteria-title">Что проверяет ревью</h2>
+                            <ul className="criteria-list">
+                              {syntheticReviewCriteria.map((criterion) => (
+                                <li key={criterion.id}>{criterion.label}</li>
+                              ))}
+                            </ul>
+                          </section>
+                          <TestPhotoReviewPreview />
+                          <ReviewSources />
+                        </>
+                      )}
+                      {!reviewIsPreview && reviewPane === 'home' && (
                         <>
                           <p className="eyebrow">Финальный этап</p>
                           <h1 id="review-title">Итоговое ревью</h1>
@@ -2281,6 +2513,13 @@ export function App() {
                             </div>
                           </div>
 
+                          {!educationalReview && (
+                            <details className="review-test-photos" data-testid="review-test-photos">
+                              <summary>Пример разбора тестовых фото</summary>
+                              <TestPhotoReviewPreview />
+                            </details>
+                          )}
+
                           {engineState.reviewStatus === 'pending' && <p className="notice notice-warn" role="status">Ревью ожидает результата. Повторный запрос заблокирован.</p>}
                           {engineState.reviewStatus === 'declined' && <p className="notice" role="status">Вы отказались от внешней передачи. Маршрут и локальная история сохранены.</p>}
                           {engineState.reviewStatus === 'failed' && !realReviewError && (
@@ -2291,6 +2530,7 @@ export function App() {
                           )}
 
                           {educationalReview && (
+                            <>
                             <motion.article
                               className="review-report"
                               data-testid="educational-review-report"
@@ -2322,12 +2562,16 @@ export function App() {
                                 </section>
                               </div>
                               <p className="field-hint">Статусы разделов получены из проверенных статусов критериев.</p>
+                              <ReviewSources />
                             </motion.article>
+                            <CleaningFrequencyQuiz />
+                            </>
                           )}
+                          {!educationalReview && <ReviewSources />}
                         </>
                       )}
 
-                      {reviewPane === 'consent' && (
+                      {!reviewIsPreview && reviewPane === 'consent' && (
                         <>
                           <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
                           <h1 id="review-title">Перед отправкой</h1>
@@ -2362,7 +2606,7 @@ export function App() {
                         </>
                       )}
 
-                      {reviewPane === 'pending' && (
+                      {!reviewIsPreview && reviewPane === 'pending' && (
                         <>
                           <span className="review-pending-dot" aria-hidden="true"><PawIcon /></span>
                           <p className="eyebrow">Реальное ИИ-ревью</p>
@@ -2371,7 +2615,7 @@ export function App() {
                         </>
                       )}
 
-                      {reviewPane === 'realError' && (
+                      {!reviewIsPreview && reviewPane === 'realError' && (
                         <>
                           <span className="result-badge result-badge-stopped" aria-hidden="true">!</span>
                           <p className="eyebrow">Реальное ИИ-ревью</p>
@@ -2383,7 +2627,7 @@ export function App() {
                         </>
                       )}
 
-                      {reviewPane === 'realSuccess' && applicableRealReview && (
+                      {!reviewIsPreview && reviewPane === 'realSuccess' && applicableRealReview && (
                         <>
                           <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
                           <h1 id="review-title">Разбор готов</h1>
@@ -2409,10 +2653,12 @@ export function App() {
                             </div>
                             <p className="field-hint">Отчёт не меняет маршрут и навык и не является диагнозом или лечением.</p>
                             {realStorageNote && <p className="field-hint">{realStorageNote}</p>}
+                            <ReviewSources />
                           </article>
+                          <CleaningFrequencyQuiz />
                         </>
                       )}
-                      {reviewPane === 'realSuccess' && !applicableRealReview && (
+                      {!reviewIsPreview && reviewPane === 'realSuccess' && !applicableRealReview && (
                         <>
                           <p className="eyebrow">Реальное ИИ-ревью · GigaChat</p>
                           <h1 id="review-title">Отчёт недоступен</h1>
@@ -2423,13 +2669,18 @@ export function App() {
                   </motion.div>
                 </div>
 
-                {reviewPane === 'consent' && (
+                {reviewIsPreview && (
+                  <footer className="step-footer">
+                    <button className="primary-button full-button" type="button" onClick={closeReviewToMap}>К карте</button>
+                  </footer>
+                )}
+                {!reviewIsPreview && reviewPane === 'consent' && (
                   <footer className="step-footer">
                     <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={() => { void startRealReview(); }}>Отправить и получить разбор</button>
                     <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={declineExternalReview}>Не передавать данные</button>
                   </footer>
                 )}
-                {reviewPane === 'realError' && (
+                {!reviewIsPreview && reviewPane === 'realError' && (
                   <footer className="step-footer">
                     <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={() => { void startRealReview(); }}>Повторить</button>
                     <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={openEducationalFromError}>Открыть учебный пример</button>
@@ -2442,13 +2693,13 @@ export function App() {
                     <button className="text-button full-button" type="button" disabled={!canInteract} onClick={dismissReviewError}>Не повторять</button>
                   </footer>
                 )}
-                {reviewPane === 'realSuccess' && applicableRealReview && (
+                {!reviewIsPreview && reviewPane === 'realSuccess' && applicableRealReview && (
                   <footer className="step-footer">
                     <button className="primary-button full-button" type="button" onClick={closeReviewToMap}>К карте</button>
                     <button className="outline-button full-button" type="button" onClick={() => setReviewPane('home')}>Другие режимы</button>
                   </footer>
                 )}
-                {reviewPane === 'pending' && (
+                {!reviewIsPreview && reviewPane === 'pending' && (
                   <footer className="step-footer">
                     <button className="primary-button full-button" type="button" disabled>GigaChat анализирует…</button>
                   </footer>
@@ -2619,6 +2870,16 @@ export function App() {
                 >
                   <MapTabIcon />
                   <span>Карта</span>
+                </button>
+                <button
+                  id="app-tab-review"
+                  type="button"
+                  className={activeTab === 'review' ? 'app-tab is-active' : 'app-tab'}
+                  aria-current={activeTab === 'review' ? 'page' : undefined}
+                  onClick={openReviewTab}
+                >
+                  <ReviewTabIcon />
+                  <span>Ревью</span>
                 </button>
                 <button
                   type="button"

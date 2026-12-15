@@ -3,9 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   enterDemo,
   expectNoHorizontalOverflow,
+  openCurrentStepFromStages,
   openJournal,
   openStages,
   seedScenario,
+  startRoute,
   syntheticPhoto,
 } from './helpers';
 
@@ -48,9 +50,7 @@ test('keeps map, stages, Q0, step, outcome and review within one viewport on des
   expect(await lockedStages.first().innerText()).toBe(beforeHover);
   await expect(lockedStages.first()).not.toContainText('Первое знакомство');
   await expect(lockedStages.first()).not.toContainText('Закрепление');
-  await page.locator('#stage-open-step').click();
-  const modal = page.getByTestId('step-modal');
-  await expect(modal).toBeVisible();
+  const modal = await openCurrentStepFromStages(page);
   await expect(modal).toHaveAttribute('data-step-view', 'action');
   await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
 
@@ -168,16 +168,45 @@ test('Q0 screen respects single viewport and focus return on mobile, 320 px and 
   }
 });
 
+test('review preview stays within one viewport without horizontal overflow on desktop, mobile, 320 px and 200% zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await enterDemo(page);
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await page.locator('#app-tab-review').click();
+  const review = page.getByTestId('final-review');
+  await expect(review).toBeVisible();
+  await expect(review.getByRole('heading', { name: 'Итоговое ревью' })).toBeVisible();
+  await expect(review.getByTestId('review-criteria')).toBeVisible();
+  await expect(review.getByTestId('test-photo-review-preview')).toBeVisible();
+  await expect(review.getByTestId('cleaning-frequency-quiz')).toHaveCount(1);
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 195, height: 422 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(review).toBeVisible();
+    await expect(review.getByTestId('test-photo-review-preview')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const phoneFrame = await page.locator('.phone-frame').boundingBox();
+    expect(phoneFrame).not.toBeNull();
+    expect(phoneFrame!.width).toBeLessThanOrEqual(viewport.width);
+    expect(phoneFrame!.height).toBeLessThanOrEqual(viewport.height);
+    if (viewport.width === 390) await capture(page, 's9-review-preview-mobile.png');
+    if (viewport.width === 320) await capture(page, 's9-review-preview-320.png');
+    if (viewport.width === 195) await capture(page, 's9-review-preview-195.png');
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.keyboard.press('Escape');
+  await expect(review).toHaveCount(0);
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await expect(page.locator('#app-tab-review')).toBeFocused();
+});
+
 test('active step and photo upload remain within mobile viewport without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await enterDemo(page);
-  await page.locator('#map-open-q0').click();
-  await page.getByRole('radio', { name: /Профилактическое знакомство или ситуацию уже оценил ветеринар/ }).check();
-  await page.getByRole('button', { name: /^Продолжить/ }).click();
-  await page.getByRole('radio', { name: /Сейчас нет такой причины/ }).check();
-  await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
-  const modal = page.getByTestId('step-modal');
-  await expect(modal).toBeVisible();
+  const modal = await startRoute(page);
   await modal.getByRole('button', { name: 'Отметить действие' }).click();
   await expect(modal.locator('[data-testid="evidence-location_photo"]')).toBeVisible();
   await expectNoHorizontalOverflow(page);

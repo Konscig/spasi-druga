@@ -11,7 +11,49 @@ export const evidenceKinds = [
   'use_mark',
   'observations',
   'care_photo',
+  'knowledge_check',
 ] as const;
+
+const stageSchema = z.object({
+  id: z.enum(stageIds),
+  title: z.string().trim().min(1),
+  brief: z.object({
+    now: z.string().trim().min(1),
+    todo: z.string().trim().min(1),
+    result: z.string().trim().min(1),
+  }).strict(),
+  theory: z.object({
+    question: z.string().trim().min(1),
+    options: z.array(z.object({
+      id: z.string().trim().regex(/^[a-z]$/),
+      text: z.string().trim().min(1),
+    }).strict()).length(3),
+    correctOptionId: z.string().trim().min(1),
+    explanation: z.string().trim().min(1),
+  }).strict(),
+  draftContent: z.object({
+    instruction: z.string().trim().min(1),
+    rationale: z.string().trim().min(1),
+    criterion: z.string().trim().min(1),
+  }).strict(),
+  candidateEvidenceKinds: z.array(z.enum(evidenceKinds)).min(1),
+}).strict().superRefine((stage, context) => {
+  const optionIds = stage.theory.options.map(({ id }) => id);
+  if (new Set(optionIds).size !== optionIds.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['theory', 'options'],
+      message: 'Theory option ids must be unique.',
+    });
+  }
+  if (!optionIds.includes(stage.theory.correctOptionId)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['theory', 'correctOptionId'],
+      message: 'correctOptionId must match one of the theory options.',
+    });
+  }
+});
 
 export const questDefinitionSchema = z.object({
   schemaVersion: z.literal(1),
@@ -26,16 +68,7 @@ export const questDefinitionSchema = z.object({
     repeatLimit: z.number().int().positive().nullable(),
     achievementCriteria: z.array(z.string().trim().min(1)).min(1).nullable(),
   }).strict(),
-  stages: z.array(z.object({
-    id: z.enum(stageIds),
-    title: z.string().trim().min(1),
-    draftContent: z.object({
-      instruction: z.string().trim().min(1),
-      rationale: z.string().trim().min(1),
-      criterion: z.string().trim().min(1),
-    }).strict(),
-    candidateEvidenceKinds: z.array(z.enum(evidenceKinds)).min(1),
-  }).strict()).length(stageIds.length),
+  stages: z.array(stageSchema).length(stageIds.length),
 }).strict().superRefine((value, context) => {
   const stageOrder = value.stages.map(({ id }) => id);
   if (stageOrder.some((id, index) => id !== stageIds[index])) {

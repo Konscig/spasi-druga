@@ -1,9 +1,12 @@
 import type { ReviewCriterionDefinition } from './context';
 
 /**
- * Project-synthetic review criteria for the current educational quest snapshot.
- * These labels and evidence kinds mirror the existing review example and quest
- * evidence kinds; they are not expert-approved veterinary rules.
+ * Учебные критерии финального ревью для текущего снимка квеста.
+ * C01–C06 — проектная разметка для учебного прототипа; C05/C06 опираются
+ * на опубликованные рекомендации из docs/evidence-base.md
+ * (AAFP/ISFM 2014, AAFP/ISFM 2013, Cornell Feline Health Center).
+ * Это не клинически валидированный инструмент и не индивидуальная
+ * ветеринарная консультация.
  */
 export const syntheticReviewCriteria: ReviewCriterionDefinition[] = [
   {
@@ -40,5 +43,16 @@ export const syntheticReviewCriteria: ReviewCriterionDefinition[] = [
     label: 'Запись о замене наполнителя',
     allowedEvidenceKinds: ['observations'],
     requiredEvidenceKinds: ['observations'],
+  },
+  {
+    id: 'C05',
+    label: 'Лоток отдельно от еды и воды',
+    allowedEvidenceKinds: ['location_photo'],
+    requiredEvidenceKinds: ['location_photo'],
+  },
+  {
+    id: 'C06',
+    label: 'Лоток используется по назначению',
+    allowedEvidenceKinds: ['tray_photo', 'care_photo'],
   },
 ];

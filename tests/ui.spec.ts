@@ -1,15 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  beginStageBrief,
+  completeEnvironmentChecklist,
   enterDemo,
+  environmentChecklistLabels,
   expectNoHorizontalOverflow,
   installAiMocks,
+  loadSnapshotInPage,
   openJournal,
   openStages,
   readJournalPages,
   seedScenario,
   startRoute,
+  startRouteToBrief,
   syntheticPhoto,
   trackExternalRequests,
+  waitForStoredSession,
 } from './helpers';
 
 async function swipeAlbum(page: Page, startX: number, startY: number, endX: number, endY: number) {
@@ -122,6 +128,119 @@ test('Q0 safety answer stops before tasks and shows urgent-help copy without any
   expect(pages.some((entry) => entry.type.startsWith('stage_'))).toBe(false);
 });
 
+test('stage brief shows now/todo/result with sources, reveals begin after delay, collapses into details above the task and resets on reopen and reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const externalRequests = trackExternalRequests(page);
+  await enterDemo(page);
+  await page.locator('#map-open-q0').click();
+  await page.getByRole('radio', { name: /Профилактическое знакомство или ситуацию уже оценил ветеринар/ }).check();
+  await page.getByRole('button', { name: /^Продолжить/ }).click();
+  await page.getByRole('radio', { name: /Сейчас нет такой причины/ }).check();
+  const submitAt = Date.now();
+  await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
+  const modal = page.getByTestId('step-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  const brief = modal.getByTestId('stage-brief');
+  await expect(brief).toBeVisible();
+  await expect(brief).toContainText('Этап 1 из 4 · Справка');
+  await expect(brief.getByRole('heading', { name: 'Уютный уголок' })).toBeVisible();
+  await expect(brief.getByText('Сейчас', { exact: true })).toBeVisible();
+  await expect(brief.getByText('Что сделать', { exact: true })).toBeVisible();
+  await expect(brief.getByText('Результат', { exact: true })).toBeVisible();
+  await expect(brief).toContainText('Этап 1 из 4 · «Уютный уголок»');
+  await expect(brief).toContainText('Осмотрите место лотка и сфотографируйте его. Затем отметьте 4 условия и ответьте на мини-вопрос.');
+  await expect(brief).toContainText('Фото места, отметка по условиям и ответ на вопрос — затем проверка шага.');
+  await expect(brief.locator('.source-links a')).toHaveCount(3);
+  await expect(brief.locator('.source-links a').first()).toHaveAttribute('href', 'https://www.vet.cornell.edu/departments-centers-and-institutes/cornell-feline-health-center/health-information/feline-health-topics/feline-behavior-problems-house-soiling');
+  await expect(modal.getByRole('button', { name: 'Остановить маршрут', exact: true })).toBeVisible();
+  const beginButton = modal.getByTestId('begin-stage-button');
+  await expect(beginButton).toHaveCount(0);
+  await beginButton.waitFor({ state: 'visible', timeout: 4000 });
+  expect(Date.now() - submitAt).toBeGreaterThanOrEqual(1200);
+  await beginButton.click();
+  await expect(modal).toHaveAttribute('data-step-view', 'action');
+  await expect(brief).toHaveCount(0);
+  const collapsed = modal.getByTestId('stage-brief-collapsed');
+  await expect(collapsed).toBeVisible();
+  await expect(collapsed.locator('summary')).toHaveText('Этап 1 из 4 · Уютный уголок — справка');
+  await expect(collapsed).not.toHaveJSProperty('open', true);
+  expect(await modal.evaluate((element) => {
+    const details = element.querySelector('[data-testid="stage-brief-collapsed"]');
+    const content = element.querySelector('.step-content h1');
+    const note = element.querySelector('[data-testid="step-comment"]');
+    if (!details || !content || !note) return null;
+    return {
+      detailsBeforeContent: Boolean(details.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING),
+      noteAfterContent: Boolean(note.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_PRECEDING),
+    };
+  })).toEqual({ detailsBeforeContent: true, noteAfterContent: true });
+  await expect(modal.getByTestId('step-comment')).toContainText('Начнём с места для лотка');
+  await collapsed.locator('summary').click();
+  await expect(collapsed).toHaveAttribute('open', '');
+  await expect(collapsed).toContainText('Что сделать');
+
+  await modal.getByRole('button', { name: 'Назад к карте' }).click();
+  await expect(page.getByTestId('quest-stages')).toBeVisible();
+  const reopenAt = Date.now();
+  await page.locator('#stage-open-step').click();
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(modal.getByTestId('stage-brief')).toBeVisible();
+  await expect(beginButton).toHaveCount(0);
+  await beginButton.waitFor({ state: 'visible', timeout: 4000 });
+  expect(Date.now() - reopenAt).toBeGreaterThanOrEqual(1200);
+  await beginButton.click();
+  await expect(modal).toHaveAttribute('data-step-view', 'action');
+
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await openStages(page);
+  const reloadAt = Date.now();
+  await page.locator('#stage-open-step').click();
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(modal.getByTestId('stage-brief')).toBeVisible();
+  await expect(beginButton).toHaveCount(0);
+  await beginButton.waitFor({ state: 'visible', timeout: 4000 });
+  expect(Date.now() - reloadAt).toBeGreaterThanOrEqual(1200);
+  expect(externalRequests).toEqual([]);
+});
+
+test('top stop button opens confirmation, cancel returns focus, and confirm stops the route without a photo', async ({ page }) => {
+  const modal = await startRouteToBrief(page);
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  const topStop = modal.getByRole('button', { name: 'Остановить маршрут', exact: true });
+  await expect(topStop).toBeVisible();
+  await topStop.click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Остановить маршрут?' })).toBeVisible();
+  await expect(dialog.getByText('Продолжить будет нельзя. Прогресс сохранится в дневнике.')).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await dialog.getByRole('button', { name: 'Продолжить шаг' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(topStop).toBeFocused();
+  await topStop.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Остановить маршрут', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Маршрут остановлен' })).toBeVisible();
+  await expect(page.getByText('Маршрут остановлен по вашему выбору.')).toBeVisible();
+  await waitForStoredSession(page);
+  await expect.poll(async () => {
+    const snapshot = await loadSnapshotInPage(page);
+    const state = snapshot.session?.state as { routeStatus?: string; stopReason?: string } | undefined;
+    return {
+      routeStatus: state?.routeStatus,
+      stopReason: state?.stopReason,
+      photoCount: snapshot.photos.length,
+    };
+  }).toEqual({ routeStatus: 'stopped', stopReason: 'user', photoCount: 0 });
+});
+
 test('root map and quest stages keep locked content out of DOM, ARIA, hover and keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await enterDemo(page);
@@ -132,6 +251,8 @@ test('root map and quest stages keep locked content out of DOM, ARIA, hover and 
     'Первое знакомство',
     'Закрепление',
     'Проверьте место и доступность лотка',
+    'Осмотрите место для лотка',
+    'Осмотрите место лотка и сфотографируйте его',
     'Черновик предлагает проверить среду',
     'Самопроверка владельца по условиям места',
     'Фото места и расположения лотка',
@@ -256,14 +377,28 @@ test('step screens show one action and one evidence at a time without old ration
   };
 
   await expect(modal).toHaveAttribute('data-step-view', 'action');
+  const collapsedBrief = modal.getByTestId('stage-brief-collapsed');
+  await expect(collapsedBrief).toBeVisible();
+  await expect(collapsedBrief.locator('summary')).toHaveText('Этап 1 из 4 · Уютный уголок — справка');
   await expect(modal.getByRole('heading', { name: 'Уютный уголок' })).toBeVisible();
-  await expect(modal).toContainText('Проверьте место и доступность лотка: тихое место, свободный доступ, отдельно от еды и воды, достаточность ресурсов.');
+  await expect(modal).toContainText('Осмотрите место для лотка: там тихо, к нему легко подойти, миски еды и воды стоят в другой зоне. Если лоток рядом с едой или водой — переставьте его.');
   await expect(modal.locator('[data-testid^="evidence-"]')).toHaveCount(0);
   await expect(modal.locator('input, textarea')).toHaveCount(0);
   await expect(modal.getByText('Фото места и расположения лотка')).toHaveCount(0);
   await expect(modal.getByText('Отметка по условиям места')).toHaveCount(0);
   await expect(modal.locator('.step-footer .primary-button')).toHaveCount(1);
   await expect(modal.locator('.step-footer .primary-button')).toHaveText('Отметить действие');
+  await expect(modal.getByTestId('step-comment')).toContainText('Начнём с места для лотка');
+  expect(await modal.evaluate((element) => {
+    const details = element.querySelector('[data-testid="stage-brief-collapsed"]');
+    const content = element.querySelector('.step-content h1');
+    const note = element.querySelector('[data-testid="step-comment"]');
+    if (!details || !content || !note) return null;
+    return {
+      detailsBeforeContent: Boolean(details.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING),
+      noteAfterContent: Boolean(note.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_PRECEDING),
+    };
+  })).toEqual({ detailsBeforeContent: true, noteAfterContent: true });
   await expectClean();
 
   await modal.getByRole('button', { name: 'Отметить действие' }).click();
@@ -277,6 +412,7 @@ test('step screens show one action and one evidence at a time without old ration
   await expect(modal.locator('.step-footer .primary-button')).toHaveCount(1);
   await expect(modal.locator('.step-footer .primary-button')).toContainText('Добавить фото');
   await expect(modal.getByRole('button', { name: 'Пока неизвестно' })).toBeVisible();
+  await expect(modal.getByTestId('step-comment')).toContainText('Сфотографируйте место с лотком');
   await expectClean();
 
   await modal.locator('input[type="file"]').setInputFiles(syntheticPhoto);
@@ -285,13 +421,41 @@ test('step screens show one action and one evidence at a time without old ration
   await expect(modal.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
   await expect(modal.getByRole('heading', { name: 'Отметка по условиям места' })).toBeVisible();
   await expect(modal.getByText('Фото места и расположения лотка')).toHaveCount(0);
-  await expect(modal.locator('input, textarea')).toHaveCount(0);
+  await expect(modal.locator('input[type="checkbox"]')).toHaveCount(4);
+  await expect(modal.locator('textarea')).toHaveCount(0);
+  await expect(modal.locator('input[type="file"]')).toHaveCount(0);
+  for (const label of environmentChecklistLabels) {
+    await expect(modal.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
+  }
   await expect(modal.locator('.step-footer .primary-button')).toHaveCount(1);
   await expect(modal.locator('.step-footer .primary-button')).toHaveText('Отметить');
+  await expect(modal.locator('.step-footer .primary-button')).toBeDisabled();
   await expect(modal.getByRole('button', { name: 'Пока неизвестно' })).toBeVisible();
+  await expect(modal.getByTestId('photo-saved-card')).toBeVisible();
   await expectClean();
 
-  await modal.getByRole('button', { name: 'Отметить', exact: true }).click();
+  await completeEnvironmentChecklist(modal);
+  await expect(modal).toHaveAttribute('data-step-view', 'evidence');
+  await expect(modal.locator('[data-testid="evidence-knowledge_check"]')).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Проверь себя' })).toBeVisible();
+  await expect(modal.getByTestId('theory-options')).toBeVisible();
+  await expect(modal.getByText('Где лучше поставить лоток?')).toBeVisible();
+  await expect(modal.getByTestId('theory-options').getByRole('radio')).toHaveCount(3);
+  await expect(modal.getByText('Отметка по условиям места')).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: 'Пока неизвестно' })).toHaveCount(0);
+  await expect(modal.locator('.step-footer .primary-button')).toHaveCount(1);
+  await expect(modal.locator('.step-footer .primary-button')).toHaveText('Ответить');
+  await expect(modal.locator('.step-footer .primary-button')).toBeDisabled();
+  await expect(modal.getByTestId('step-comment')).toContainText('Выберите один ответ');
+  await expectClean();
+
+  await modal.getByTestId('theory-options').getByRole('radio', { name: 'В тихом доступном месте отдельно от еды и воды' }).check();
+  await expect(modal.locator('.step-footer .primary-button')).toBeEnabled();
+  await modal.getByRole('button', { name: 'Ответить' }).click();
+  await expect(modal.getByTestId('theory-feedback')).toHaveAttribute('role', 'status');
+  await expect(modal.locator('.step-footer .primary-button')).toHaveText('Продолжить');
+  await expectClean();
+  await modal.getByRole('button', { name: 'Продолжить' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'check');
   await expect(modal.getByRole('heading', { name: 'Проверка шага' })).toBeVisible();
   await expect(modal.locator('[data-testid^="evidence-"]')).toHaveCount(0);
@@ -310,14 +474,20 @@ test('step screens show one action and one evidence at a time without old ration
   await expectClean();
 });
 
-test('safe stop button stays visible without scrolling on every step view at 320 px', async ({ page }) => {
+test('safe stop button stays visible without scrolling on brief, checklist, theory and every step view at 320 px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  const modal = await startRoute(page);
+  const modal = await startRouteToBrief(page);
 
-  const expectStopVisible = async () => {
+  const expectStopVisible = async (expectAtTop = true) => {
     const stop = modal.getByRole('button', { name: 'Нужна помощь — остановить маршрут', exact: true });
     await expect(stop).toBeVisible();
     await expect(stop).toBeEnabled();
+    if (expectAtTop) {
+      await expect.poll(async () => page.evaluate(() => {
+        const scroll = document.querySelector('.step-scroll');
+        return scroll instanceof HTMLElement ? scroll.scrollTop : -1;
+      })).toBe(0);
+    }
     const metrics = await stop.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const scroll = document.querySelector('.step-scroll');
@@ -340,10 +510,16 @@ test('safe stop button stays visible without scrolling on every step view at 320
     expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth);
     // CSS sets min-height: 44px; allow subpixel layout rounding at 320 px.
     expect(metrics.height).toBeGreaterThanOrEqual(43.5);
-    expect(metrics.scrollTop).toBe(0);
+    if (expectAtTop) {
+      expect(metrics.scrollTop).toBe(0);
+    }
     await expectNoHorizontalOverflow(page);
   };
 
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(modal.getByTestId('stage-brief')).toBeVisible();
+  await expectStopVisible();
+  await beginStageBrief(modal);
   await expect(modal).toHaveAttribute('data-step-view', 'action');
   await expectStopVisible();
   await modal.getByRole('button', { name: 'Отметить действие' }).click();
@@ -353,13 +529,24 @@ test('safe stop button stays visible without scrolling on every step view at 320
   await modal.locator('input[type="file"]').setInputFiles(syntheticPhoto);
   await expect(modal.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
   await expectStopVisible();
-  await modal.getByRole('button', { name: 'Отметить', exact: true }).click();
+  await completeEnvironmentChecklist(modal);
+  await expect(modal.locator('[data-testid="evidence-knowledge_check"]')).toBeVisible();
+  await expectStopVisible();
+  await modal.getByTestId('theory-options').getByRole('radio', { name: 'В тихом доступном месте отдельно от еды и воды' }).check();
+  await modal.getByRole('button', { name: 'Ответить' }).click();
+  await expect(modal.getByTestId('theory-feedback')).toHaveAttribute('role', 'status');
+  await expectStopVisible(false);
+  await modal.getByRole('button', { name: 'Продолжить' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'check');
   await expectStopVisible();
   await modal.getByRole('button', { name: 'Проверить шаг' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
   await expectStopVisible();
   await modal.getByRole('button', { name: /Следующий шаг/ }).click();
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
+  await expectStopVisible();
+  await beginStageBrief(modal);
   await expect(modal).toHaveAttribute('data-step-view', 'action');
   await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
   await expectStopVisible();

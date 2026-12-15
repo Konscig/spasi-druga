@@ -14,6 +14,8 @@ const syntheticAssessment = {
     { criterion_id: 'C04.1', evidence_ids: ['E02'], status: 'supported', explanation: 'В синтетическом самоотчёте есть такая отметка.' },
     { criterion_id: 'C04.2', evidence_ids: [], status: 'insufficient', explanation: 'В наборе нет сведений об этом действии.' },
     { criterion_id: 'C04.3', evidence_ids: ['E02'], status: 'supported', explanation: 'Синтетический самоотчёт содержит запись о замене.' },
+    { criterion_id: 'C05', evidence_ids: ['E01'], status: 'supported', explanation: 'На синтетическом кадре зона лотка отделена от мисок.' },
+    { criterion_id: 'C06', evidence_ids: [], status: 'insufficient', explanation: 'В наборе нет фото состояния наполнителя.' },
   ],
 } satisfies ReviewResponse;
 

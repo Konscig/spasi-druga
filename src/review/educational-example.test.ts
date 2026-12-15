@@ -10,6 +10,9 @@ describe('educational review example', () => {
     expect(report.strengths.length).toBeGreaterThan(0);
     expect(report.improvements.length).toBeGreaterThan(0);
     expect(report.unknowns.length).toBeGreaterThan(0);
-    expect(report.criteria).toHaveLength(6);
+    expect(report.criteria).toHaveLength(8);
+    expect(report.criteria.map((criterion) => criterion.criterion_id)).toEqual([
+      'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3', 'C05', 'C06',
+    ]);
   });
 });

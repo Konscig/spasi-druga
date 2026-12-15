@@ -48,6 +48,8 @@ const validModelResponse = JSON.stringify({
     { criterion_id: 'C04.1', evidence_ids: ['E02'], status: 'supported', explanation: 'В синтетической записи есть отметка об удалении.' },
     { criterion_id: 'C04.2', evidence_ids: [], status: 'insufficient', explanation: 'Сведений об удалении загрязнённого наполнителя нет.' },
     { criterion_id: 'C04.3', evidence_ids: ['E02'], status: 'supported', explanation: 'В синтетической записи указана замена наполнителя.' },
+    { criterion_id: 'C05', evidence_ids: ['E01'], status: 'supported', explanation: 'На синтетическом фото зона лотка отделена от мисок.' },
+    { criterion_id: 'C06', evidence_ids: [], status: 'insufficient', explanation: 'В наборе нет фото состояния наполнителя.' },
   ],
 });
 
@@ -276,6 +278,18 @@ function realisticCandidate(overrides: Record<string, { evidence_ids?: string[];
       status: 'insufficient',
       explanation: 'Записи о замене наполнителя нет.',
     },
+    {
+      criterion_id: 'C05',
+      evidence_ids: [REALISTIC_EVIDENCE_IDS.locationPhoto],
+      status: 'supported',
+      explanation: 'На фото зона лотка отделена от мисок с едой и водой.',
+    },
+    {
+      criterion_id: 'C06',
+      evidence_ids: [REALISTIC_EVIDENCE_IDS.trayPhoto],
+      status: 'supported',
+      explanation: 'Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?',
+    },
   ];
   return {
     criteria: base.map((criterion) => ({
@@ -314,13 +328,22 @@ describe('realistic full review payload regression', () => {
         REALISTIC_EVIDENCE_IDS.l4Observations,
       ]);
     }
+    expect(byId.get('C05')?.allowed_evidence_ids).toEqual([REALISTIC_EVIDENCE_IDS.locationPhoto]);
+    expect(byId.get('C06')?.allowed_evidence_ids).toEqual([
+      REALISTIC_EVIDENCE_IDS.trayPhoto,
+      REALISTIC_EVIDENCE_IDS.carePhoto,
+    ]);
     const allAllowed = new Set(context.criteria.flatMap((criterion) => criterion.allowed_evidence_ids));
-    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.trayPhoto)).toBe(false);
-    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.carePhoto)).toBe(false);
+    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.trayPhoto)).toBe(true);
+    expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.carePhoto)).toBe(true);
     expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.measurements)).toBe(false);
     expect(allAllowed.has(REALISTIC_EVIDENCE_IDS.equipmentAnswers)).toBe(false);
     expect(loadReviewerPrompt()).toContain('allowed_evidence_ids');
     expect(loadReviewerPrompt()).toContain('Пример структуры');
+    expect(loadReviewerPrompt()).toContain('C05');
+    expect(loadReviewerPrompt()).toContain('C06');
+    expect(loadReviewerPrompt()).toContain('Лоток используется по назначению');
+    expect(loadReviewerPrompt()).toContain('не забывай убирать');
   });
 
   it('accepts a valid full realistic response with three photos and seven evidence records', async () => {
@@ -348,11 +371,17 @@ describe('realistic full review payload regression', () => {
     expect(result.httpStatus).toBe(200);
     expect(result.body.status).toBe('ok');
     if (result.body.status !== 'ok') return;
-    expect(result.body.report.criteria).toHaveLength(6);
+    expect(result.body.report.criteria).toHaveLength(8);
+    expect(result.body.report.criteria.map((criterion) => criterion.criterion_id)).toEqual([
+      'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3', 'C05', 'C06',
+    ]);
+    const c06 = result.body.report.criteria.find((criterion) => criterion.criterion_id === 'C06');
+    expect(c06?.status).toBe('supported');
+    expect(c06?.explanation).toContain('Отлично');
     expect(result.body.provenance).toMatchObject({
       photosSent: 3,
       evidenceCount: 7,
-      criteriaCount: 6,
+      criteriaCount: 8,
       requestId: 'req-realistic-ok',
     });
     const requestBody = capturedBody as { messages?: unknown[]; response_format?: unknown };
@@ -432,9 +461,9 @@ describe('server review mediator', () => {
     expect(result.body.status).toBe('ok');
     if (result.body.status !== 'ok') return;
     expect(result.body.mode).toBe('real_ai');
-    expect(result.body.report.strengths).toHaveLength(4);
+    expect(result.body.report.strengths).toHaveLength(5);
     expect(result.body.report.improvements).toHaveLength(0);
-    expect(result.body.report.unknowns).toHaveLength(2);
+    expect(result.body.report.unknowns).toHaveLength(3);
     expect(result.body.provenance).toMatchObject({
       provider: 'cloudru_gigachat',
       endpointHost: 'foundation-models.api.cloud.ru',
@@ -449,7 +478,7 @@ describe('server review mediator', () => {
       usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
       photosSent: 1,
       evidenceCount: 2,
-      criteriaCount: 6,
+      criteriaCount: 8,
     });
     expect(JSON.stringify(result.body)).not.toContain('Учебный пример');
     expect(JSON.stringify(result.body)).not.toContain('educational_example');

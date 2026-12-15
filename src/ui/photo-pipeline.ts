@@ -43,6 +43,69 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return value;
 }
 
+function readJpegExifOrientation(bytes: Uint8Array): number | null {
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return null;
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
+    if (offset >= bytes.length) return null;
+    const marker = bytes[offset];
+    offset += 1;
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (marker === 0xda || marker === 0xd9) return null;
+    if (offset + 2 > bytes.length) return null;
+    const length = (bytes[offset] << 8) | bytes[offset + 1];
+    if (length < 2 || offset + length > bytes.length) return null;
+    const payloadStart = offset + 2;
+    if (
+      marker === 0xe1
+      && length >= 8
+      && ascii(bytes, payloadStart, 4) === 'Exif'
+      && bytes[payloadStart + 4] === 0
+      && bytes[payloadStart + 5] === 0
+    ) {
+      const tiffStart = payloadStart + 6;
+      if (tiffStart + 8 > bytes.length) return null;
+      const byteOrder = ascii(bytes, tiffStart, 2);
+      const little = byteOrder === 'II';
+      const big = byteOrder === 'MM';
+      if (!little && !big) return null;
+      const read16 = (position: number): number => (
+        little
+          ? (bytes[position] ?? 0) | ((bytes[position + 1] ?? 0) << 8)
+          : ((bytes[position] ?? 0) << 8) | (bytes[position + 1] ?? 0)
+      );
+      const read32 = (position: number): number => (
+        little
+          ? ((bytes[position] ?? 0) | ((bytes[position + 1] ?? 0) << 8) | ((bytes[position + 2] ?? 0) << 16) | ((bytes[position + 3] ?? 0) << 24)) >>> 0
+          : (((bytes[position] ?? 0) << 24) | ((bytes[position + 1] ?? 0) << 16) | ((bytes[position + 2] ?? 0) << 8) | (bytes[position + 3] ?? 0)) >>> 0
+      );
+      if (read16(tiffStart + 2) !== 42) return null;
+      const ifdOffset = read32(tiffStart + 4);
+      const ifdStart = tiffStart + ifdOffset;
+      if (ifdStart + 2 > bytes.length) return null;
+      const entryCount = read16(ifdStart);
+      for (let index = 0; index < entryCount; index += 1) {
+        const entry = ifdStart + 2 + index * 12;
+        if (entry + 12 > bytes.length) return null;
+        const tag = read16(entry);
+        if (tag === 274) {
+          const type = read16(entry + 2);
+          const count = read32(entry + 4);
+          if (type === 3 && count === 1) {
+            const orientation = read16(entry + 8);
+            return orientation >= 1 && orientation <= 8 ? orientation : null;
+          }
+          return null;
+        }
+      }
+      return null;
+    }
+    offset += length;
+  }
+  return null;
+}
+
 function detectFormat(bytes: Uint8Array): DetectedFormat {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return 'image/jpeg';
@@ -94,10 +157,15 @@ function processingUnavailableMessage(): string {
   return 'Не удалось обработать фото на этом устройстве. Выберите другое фото.';
 }
 
-async function loadImageSource(blob: Blob): Promise<LoadedImageSource> {
+async function loadImageSource(
+  blob: Blob,
+  options?: { imageOrientation?: 'from-image' | 'none' },
+): Promise<LoadedImageSource> {
   if (typeof createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(blob);
+      const bitmap = options?.imageOrientation
+        ? await createImageBitmap(blob, { imageOrientation: options.imageOrientation })
+        : await createImageBitmap(blob);
       if (bitmap.width > 0 && bitmap.height > 0) {
         return {
           source: bitmap,
@@ -206,7 +274,8 @@ export async function preparePhotoForEvidence(file: File): Promise<PreparedPhoto
 
   let bytes: Uint8Array;
   try {
-    bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+    const headerLength = Math.min(file.size, 128 * 1024);
+    bytes = new Uint8Array(await file.slice(0, headerLength).arrayBuffer());
   } catch {
     throw new PhotoPreparationError(decodeErrorMessage());
   }
@@ -220,17 +289,22 @@ export async function preparePhotoForEvidence(file: File): Promise<PreparedPhoto
     throw new PhotoPreparationError(unsupportedFormatMessage());
   }
 
+  const exifOrientation = format === 'image/jpeg' ? readJpegExifOrientation(bytes) : null;
+  const mustBakeOrientation = format === 'image/jpeg' && exifOrientation !== null && exifOrientation !== 1;
   const typedBlob: Blob = file.type === format ? file : new Blob([file], { type: format });
   let loaded: LoadedImageSource;
   try {
-    loaded = await loadImageSource(typedBlob);
+    loaded = await loadImageSource(
+      typedBlob,
+      mustBakeOrientation ? { imageOrientation: 'from-image' } : undefined,
+    );
   } catch (error) {
     if (error instanceof PhotoPreparationError) throw error;
     throw new PhotoPreparationError(decodeErrorMessage());
   }
 
   try {
-    if (file.size <= REVIEW_PHOTO_BYTE_LIMIT) {
+    if (file.size <= REVIEW_PHOTO_BYTE_LIMIT && !mustBakeOrientation) {
       return {
         blob: typedBlob,
         fileName: file.name,

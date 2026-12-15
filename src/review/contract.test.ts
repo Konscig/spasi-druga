@@ -18,6 +18,8 @@ function validReview(): ReviewResponse {
       { criterion_id: 'C04.1', evidence_ids: ['E02'], status: 'supported', explanation: 'Синтетический самоотчёт содержит эту отметку.' },
       { criterion_id: 'C04.2', evidence_ids: [], status: 'insufficient', explanation: 'Сведений об этом действии нет.' },
       { criterion_id: 'C04.3', evidence_ids: ['E02'], status: 'supported', explanation: 'Синтетический самоотчёт содержит эту запись.' },
+      { criterion_id: 'C05', evidence_ids: ['E01'], status: 'supported', explanation: 'На синтетическом кадре зона лотка отделена от мисок.' },
+      { criterion_id: 'C06', evidence_ids: [], status: 'insufficient', explanation: 'В наборе нет фото состояния наполнителя.' },
     ],
   };
 }
@@ -124,9 +126,9 @@ describe('final review response contract', () => {
     if (!validation.success) return;
 
     const report = buildReviewReport(validation.data);
-    expect(report.strengths).toHaveLength(3);
+    expect(report.strengths).toHaveLength(4);
     expect(report.improvements).toHaveLength(1);
-    expect(report.unknowns).toHaveLength(2);
+    expect(report.unknowns).toHaveLength(3);
     expect(report.summary).toContain('сильные стороны');
     expect(report.summary).toContain('зоны для внимания');
     expect(report.summary).toContain('неизвестные данные');
@@ -277,9 +279,76 @@ describe('final review response contract', () => {
     }
   });
 
+  it('accepts C05/C06 with allowed visual evidence kinds and rejects wrong kinds', () => {
+    const context: ReviewContext = {
+      questVersion: 'test-version',
+      snapshotId: 'snapshot-c05-c06',
+      routeStatus: 'completed',
+      criteria: [
+        {
+          id: 'C05',
+          label: 'Лоток отдельно от еды и воды',
+          allowedEvidenceKinds: ['location_photo'],
+          requiredEvidenceKinds: ['location_photo'],
+        },
+        {
+          id: 'C06',
+          label: 'Лоток используется по назначению',
+          allowedEvidenceKinds: ['tray_photo', 'care_photo'],
+        },
+      ],
+      evidence: [
+        { id: 'photo-location', kind: 'location_photo' },
+        { id: 'photo-tray', kind: 'tray_photo' },
+        { id: 'photo-care', kind: 'care_photo' },
+      ],
+    };
+    const valid = {
+      criteria: [
+        { criterion_id: 'C05', evidence_ids: ['photo-location'], status: 'needs_improvement', explanation: 'На фото лоток стоит рядом с мисками еды и воды.' },
+        { criterion_id: 'C06', evidence_ids: ['photo-tray'], status: 'supported', explanation: 'Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?' },
+      ],
+    };
+    expect(validateReviewResponse(valid, context).success).toBe(true);
+
+    const careVariant = structuredClone(valid);
+    careVariant.criteria[1] = {
+      ...careVariant.criteria[1],
+      evidence_ids: ['photo-care'],
+      status: 'supported',
+      explanation: 'На фото лоток визуально чистый.',
+    } as never;
+    expect(validateReviewResponse(careVariant, context).success).toBe(true);
+
+    const wrongC05 = structuredClone(valid);
+    wrongC05.criteria[0] = {
+      ...wrongC05.criteria[0],
+      evidence_ids: ['photo-tray'],
+      status: 'supported',
+    };
+    const wrongC05Result = validateReviewResponse(wrongC05, context);
+    expect(wrongC05Result.success).toBe(false);
+    if (!wrongC05Result.success) {
+      expect(wrongC05Result.issues).toContain('C05.evidence_ids.invalid_reference');
+      expect(wrongC05Result.issues).toContain('C05.required_evidence_kind_missing:location_photo');
+    }
+
+    const wrongC06 = structuredClone(valid);
+    wrongC06.criteria[1] = {
+      ...wrongC06.criteria[1],
+      evidence_ids: ['photo-location'],
+      status: 'supported',
+    };
+    const wrongC06Result = validateReviewResponse(wrongC06, context);
+    expect(wrongC06Result.success).toBe(false);
+    if (!wrongC06Result.success) {
+      expect(wrongC06Result.issues).toContain('C06.evidence_ids.invalid_reference');
+    }
+  });
+
   it('keeps the educational context explicitly separate', () => {
     expect(educationalReviewContext.criteria.map((criterion) => criterion.id)).toEqual([
-      'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3',
+      'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3', 'C05', 'C06',
     ]);
     expect(educationalReviewContext.snapshotId).toBe('educational-example');
   });

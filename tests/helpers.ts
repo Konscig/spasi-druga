@@ -1,14 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { expect, type Page, type Request, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test';
 
 export const syntheticPhoto = resolve(process.cwd(), 'fixtures/litter-corner-clear.png');
+export const testPhotoNextToFood = resolve(process.cwd(), 'fixtures/test-photos/litter-next-to-food.jpg');
 
 export type ReviewMockHandler = (route: Route, request: Request) => Promise<void> | void;
 
 export type AiMockState = {
   health: 'available' | 'unconfigured' | 'unreachable';
   reviewHandler: ReviewMockHandler | null;
+  healthRequests: string[];
   reviewRequests: Array<{ url: string; body: unknown }>;
 };
 
@@ -26,11 +28,13 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
   const state: AiMockState = {
     health: 'available',
     reviewHandler: null,
+    healthRequests: [],
     reviewRequests: [],
   };
   aiMockStates.set(page, state);
 
-  await page.route('**/api/health', async (route) => {
+  await page.route('**/api/health', async (route, request) => {
+    state.healthRequests.push(request.url());
     if (state.health === 'unreachable') {
       await route.fulfill({
         status: 503,
@@ -133,10 +137,49 @@ export function makeReviewSuccessBody(snapshotId: string) {
           status: 'insufficient',
           explanation: 'В наборе нет сведений об уровне шума.',
         },
+        {
+          criterion_id: 'C04.1',
+          evidence_ids: ['evt-2'],
+          status: 'supported',
+          explanation: 'В самоотчёте есть отметка об удалении твёрдых отходов.',
+        },
+        {
+          criterion_id: 'C04.2',
+          evidence_ids: [],
+          status: 'insufficient',
+          explanation: 'В наборе нет сведений об удалении загрязнённого наполнителя.',
+        },
+        {
+          criterion_id: 'C04.3',
+          evidence_ids: ['evt-2'],
+          status: 'supported',
+          explanation: 'В самоотчёте есть запись о замене наполнителя.',
+        },
+        {
+          criterion_id: 'C05',
+          evidence_ids: ['evt-4'],
+          status: 'supported',
+          explanation: 'На фото зона лотка отделена от мисок еды и воды.',
+        },
+        {
+          criterion_id: 'C06',
+          evidence_ids: ['evt-4'],
+          status: 'supported',
+          explanation: 'Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?',
+        },
       ],
-      strengths: ['Видимый свободный подход — В синтетическом фото виден свободный подход к лотку.'],
+      strengths: [
+        'Видимый свободный подход — В синтетическом фото виден свободный подход к лотку.',
+        'Удаление твёрдых отходов — В самоотчёте есть отметка об удалении твёрдых отходов.',
+        'Запись о замене наполнителя — В самоотчёте есть запись о замене наполнителя.',
+        'Лоток отдельно от еды и воды — На фото зона лотка отделена от мисок еды и воды.',
+        'Лоток используется по назначению — Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?',
+      ],
       improvements: ['Видимая область рядом с лотком — Стоит проверить видимую область вокруг лотка целиком.'],
-      unknowns: ['Уровень шума — В наборе нет сведений об уровне шума.'],
+      unknowns: [
+        'Уровень шума — В наборе нет сведений об уровне шума.',
+        'Удаление загрязнённого наполнителя — В наборе нет сведений об удалении загрязнённого наполнителя.',
+      ],
       summary: 'По критериям собраны разделы: сильные стороны, зоны для внимания, неизвестные данные. Отчёт не устанавливает освоение навыка.',
     },
     provenance: {
@@ -155,7 +198,7 @@ export function makeReviewSuccessBody(snapshotId: string) {
       finishReason: 'stop',
       photosSent: 3,
       evidenceCount: 4,
-      criteriaCount: 6,
+      criteriaCount: 8,
     },
   };
 }
@@ -191,9 +234,23 @@ export async function openStages(page: Page) {
   await expect(stages).toBeVisible();
 }
 
-export async function openCurrentStepFromStages(page: Page) {
+export async function beginStageBrief(modal: Locator) {
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(modal.getByTestId('stage-brief')).toBeVisible();
+  const beginButton = modal.getByTestId('begin-stage-button');
+  await beginButton.waitFor({ state: 'visible', timeout: 4000 });
+  await beginButton.click();
+  await expect(modal).not.toHaveAttribute('data-step-view', 'brief');
+}
+
+export async function openCurrentStepFromStages(page: Page, options: { startBrief?: boolean } = {}) {
   await page.locator('#stage-open-step').click();
-  await expect(page.getByTestId('step-modal')).toBeVisible();
+  const modal = page.getByTestId('step-modal');
+  await expect(modal).toBeVisible();
+  if (options.startBrief !== false) {
+    await beginStageBrief(modal);
+  }
+  return modal;
 }
 
 export async function openMapTab(page: Page) {
@@ -201,7 +258,7 @@ export async function openMapTab(page: Page) {
   await expect(page.getByTestId('quest-map')).toBeVisible();
 }
 
-export async function startRoute(page: Page) {
+export async function startRouteToBrief(page: Page) {
   await enterDemo(page);
   await page.locator('#map-open-q0').click();
   await expect(page.getByTestId('q0-screen')).toBeVisible();
@@ -213,9 +270,62 @@ export async function startRoute(page: Page) {
   await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
   const modal = page.getByTestId('step-modal');
   await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute('data-step-view', 'brief');
+  await expect(modal.getByTestId('stage-brief')).toBeVisible();
+  return modal;
+}
+
+export async function startRoute(page: Page) {
+  const modal = await startRouteToBrief(page);
+  await beginStageBrief(modal);
   await expect(modal).toHaveAttribute('data-step-view', 'action');
   await expect(modal.getByRole('heading', { name: 'Уютный уголок' })).toBeVisible();
   return modal;
+}
+
+export const environmentChecklistLabels = [
+  'Тихое место, доступное 24 часа',
+  'Свободный подход к лотку',
+  'Отдельно от еды и воды',
+  'Для одной кошки — два лотка в разных местах (ориентир)',
+] as const;
+
+export async function completeEnvironmentChecklist(modal: Locator) {
+  await expect(modal.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
+  const checkboxes = modal.getByRole('checkbox');
+  await expect(checkboxes).toHaveCount(4);
+  for (const label of environmentChecklistLabels) {
+    await expect(modal.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
+  }
+  const markButton = modal.getByRole('button', { name: 'Отметить', exact: true });
+  await expect(markButton).toBeDisabled();
+  for (let index = 0; index < environmentChecklistLabels.length; index += 1) {
+    await modal.getByRole('checkbox', { name: environmentChecklistLabels[index], exact: true }).check();
+    if (index < environmentChecklistLabels.length - 1) {
+      await expect(markButton).toBeDisabled();
+    }
+  }
+  await expect(markButton).toBeEnabled();
+  await markButton.click();
+}
+
+export async function answerTheoryCorrectly(modal: Locator, correctOptionText: string) {
+  await expect(modal.locator('[data-testid="evidence-knowledge_check"]')).toBeVisible();
+  const options = modal.getByTestId('theory-options');
+  await expect(options).toBeVisible();
+  await expect(options.getByRole('radio')).toHaveCount(3);
+  await expect(modal.getByRole('button', { name: 'Пока неизвестно' })).toHaveCount(0);
+  const answerButton = modal.getByRole('button', { name: 'Ответить' });
+  await expect(answerButton).toBeDisabled();
+  await options.getByRole('radio', { name: correctOptionText }).check();
+  await expect(answerButton).toBeEnabled();
+  await answerButton.click();
+  const feedback = modal.getByTestId('theory-feedback');
+  await expect(feedback).toHaveAttribute('role', 'status');
+  await expect(feedback).toContainText('Отлично! Верно.');
+  const continueButton = modal.getByRole('button', { name: 'Продолжить' });
+  await expect(continueButton).toBeVisible();
+  await continueButton.click();
 }
 
 export async function navigateToOutcome(page: Page) {
@@ -229,6 +339,28 @@ export async function openFinalReview(page: Page) {
   const review = page.getByTestId('final-review');
   await expect(review).toBeVisible();
   return review;
+}
+
+export async function loadPhotoSummaries(page: Page) {
+  return page.evaluate(async () => {
+    const { loadSnapshot } = await import('/src/storage/indexed-db.ts');
+    const snapshot = await loadSnapshot();
+    return Promise.all(snapshot.photos.map(async (photo) => {
+      const hash = await crypto.subtle.digest('SHA-256', await photo.blob.arrayBuffer());
+      const bitmap = await createImageBitmap(photo.blob);
+      const summary = {
+        id: photo.id,
+        fileName: photo.fileName,
+        mimeType: photo.mimeType,
+        size: photo.blob.size,
+        width: bitmap.width,
+        height: bitmap.height,
+        sha256: Array.from(new Uint8Array(hash)),
+      };
+      bitmap.close();
+      return summary;
+    }));
+  });
 }
 
 export async function loadSnapshotInPage(page: Page) {

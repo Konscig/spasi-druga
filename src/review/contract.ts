@@ -44,6 +44,16 @@ export const educationalReviewContext: ReviewContext = {
       allowedEvidenceIds: ['E02'],
       requiredEvidenceIds: ['E02'],
     },
+    {
+      id: 'C05',
+      label: 'Лоток отдельно от еды и воды',
+      allowedEvidenceIds: ['E01', 'E04'],
+    },
+    {
+      id: 'C06',
+      label: 'Лоток используется по назначению',
+      allowedEvidenceIds: [],
+    },
   ],
   evidence: [
     { id: 'E01', kind: 'location_photo' },
@@ -54,7 +64,7 @@ export const educationalReviewContext: ReviewContext = {
 
 // Legacy named exports kept for existing educational fixtures and callers.
 export const criterionIds = educationalReviewContext.criteria.map((criterion) => criterion.id) as [
-  'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3',
+  'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3', 'C05', 'C06',
 ];
 export const evidenceIds = educationalReviewContext.evidence.map((evidence) => evidence.id) as [
   'E01', 'E02', 'E04',
