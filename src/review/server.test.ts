@@ -11,6 +11,7 @@ import {
   type ReviewServerDeps,
 } from '../../server/index';
 import {
+  getHealthResponse,
   loadReviewerPrompt,
   processReviewRequest,
   type ReviewLogger,
@@ -383,6 +384,10 @@ describe('realistic full review payload regression', () => {
       evidenceCount: 7,
       criteriaCount: 8,
       requestId: 'req-realistic-ok',
+      cost: {
+        estimatedImageTokens: 2670,
+        totalCostRub: 0,
+      },
     });
     const requestBody = capturedBody as { messages?: unknown[]; response_format?: unknown };
     expect(requestBody.messages).toBeDefined();
@@ -480,6 +485,24 @@ describe('server review mediator', () => {
       evidenceCount: 2,
       criteriaCount: 8,
     });
+    expect(result.body.provenance.cost).toEqual({
+      currency: 'RUB',
+      pricing: {
+        currency: 'RUB',
+        inputPerMillionRub: 0,
+        outputPerMillionRub: 0,
+        source: 'model_catalog',
+      },
+      estimatedImageTokens: 890,
+      promptTokens: 100,
+      completionTokens: 50,
+      totalTokens: 150,
+      inputCostRub: 0,
+      outputCostRub: 0,
+      estimatedImageInputCostRub: 0,
+      estimatedTextInputCostRub: 0,
+      totalCostRub: 0,
+    });
     expect(JSON.stringify(result.body)).not.toContain('Учебный пример');
     expect(JSON.stringify(result.body)).not.toContain('educational_example');
 
@@ -498,6 +521,10 @@ describe('server review mediator', () => {
       model: 'GigaChat/GigaChat-4-708B-A41',
       requestId: 'req-test-success',
       photosSent: 1,
+      estimatedImageTokens: 890,
+      promptCostRub: 0,
+      totalCostRub: 0,
+      pricingSource: 'model_catalog',
     });
   });
 
@@ -740,6 +767,12 @@ describe('server review mediator', () => {
       expect(health.status).toBe('ok');
       expect(health.provider.configured).toBe(true);
       expect(health.provider.apiKeyConfigured).toBe(true);
+      expect(health.provider.pricing).toEqual({
+        currency: 'RUB',
+        inputPerMillionRub: 0,
+        outputPerMillionRub: 0,
+        source: 'model_catalog',
+      });
       expect(JSON.stringify(health)).not.toContain(TEST_KEY);
       expect(JSON.stringify(health)).not.toContain('foundation-models.api.cloud.ru');
 
@@ -821,6 +854,175 @@ describe('server review mediator', () => {
       server.closeAllConnections();
       await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()));
     }
+  });
+});
+
+describe('review cost provenance and pricing', () => {
+  it('calculates env-overridden ruble costs and logs only safe cost metadata', async () => {
+    const { logger, logs } = captureLogger();
+    const env = {
+      ...baseEnv,
+      GIGACHAT_INPUT_COST_RUB_PER_MILLION: '1000',
+      GIGACHAT_OUTPUT_COST_RUB_PER_MILLION: '2000',
+    };
+    const fetchMock = (async () => new Response(JSON.stringify({
+      model: 'GigaChat-4-708B-A41B:1.2.17.11',
+      choices: [{ finish_reason: 'stop', message: { content: validModelResponse } }],
+      usage: { prompt_tokens: 2000, completion_tokens: 500, total_tokens: 2500 },
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'x-request-id': 'req-cost-env' },
+    })) as typeof fetch;
+
+    const result = await processReviewRequest(validRequest(), {
+      env,
+      fetchImpl: fetchMock,
+      logger,
+      promptText: 'SYNTHETIC REVIEWER PROMPT',
+    });
+    expect(result.httpStatus).toBe(200);
+    expect(result.body.status).toBe('ok');
+    if (result.body.status !== 'ok') return;
+    const cost = result.body.provenance.cost;
+    expect(cost.pricing).toEqual({
+      currency: 'RUB',
+      inputPerMillionRub: 1000,
+      outputPerMillionRub: 2000,
+      source: 'env',
+    });
+    expect(cost.currency).toBe('RUB');
+    expect(cost.estimatedImageTokens).toBe(890);
+    expect(cost.promptTokens).toBe(2000);
+    expect(cost.completionTokens).toBe(500);
+    expect(cost.totalTokens).toBe(2500);
+    expect(cost.inputCostRub).toBeCloseTo(2, 10);
+    expect(cost.outputCostRub).toBeCloseTo(1, 10);
+    expect(cost.estimatedImageInputCostRub).toBeCloseTo(0.89, 10);
+    expect(cost.estimatedTextInputCostRub).toBeCloseTo(1.11, 10);
+    expect(cost.totalCostRub).toBeCloseTo(3, 10);
+
+    expect(logs[0]).toMatchObject({
+      event: 'review_request_succeeded',
+      estimatedImageTokens: 890,
+      promptCostRub: 2,
+      totalCostRub: 3,
+      pricingSource: 'env',
+    });
+    const logText = JSON.stringify(logs);
+    expect(logText).not.toContain(TEST_KEY);
+    expect(logText).not.toContain('data:image');
+    expect(logText).not.toContain('foundation-models.api.cloud.ru');
+    expect(logText).not.toContain(SYNTHETIC_NOTE);
+  });
+
+  it('keeps token fields but nulls costs for an unknown model without env pricing', async () => {
+    const { logger, logs } = captureLogger();
+    const env = { ...baseEnv, GIGACHAT_MODEL: 'vendor/unknown-paid-model' };
+    const fetchMock = (async () => new Response(JSON.stringify({
+      model: 'vendor/unknown-paid-model',
+      choices: [{ finish_reason: 'stop', message: { content: validModelResponse } }],
+      usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+
+    const result = await processReviewRequest(validRequest(), {
+      env,
+      fetchImpl: fetchMock,
+      logger,
+      promptText: 'SYNTHETIC REVIEWER PROMPT',
+    });
+    expect(result.httpStatus).toBe(200);
+    expect(result.body.status).toBe('ok');
+    if (result.body.status !== 'ok') return;
+    const cost = result.body.provenance.cost;
+    expect(cost.pricing).toBeNull();
+    expect(cost.estimatedImageTokens).toBe(890);
+    expect(cost.promptTokens).toBe(100);
+    expect(cost.completionTokens).toBe(50);
+    expect(cost.totalTokens).toBe(150);
+    expect(cost.inputCostRub).toBeNull();
+    expect(cost.outputCostRub).toBeNull();
+    expect(cost.estimatedImageInputCostRub).toBeNull();
+    expect(cost.estimatedTextInputCostRub).toBeNull();
+    expect(cost.totalCostRub).toBeNull();
+    expect(logs[0]).toMatchObject({
+      estimatedImageTokens: 890,
+      promptCostRub: null,
+      totalCostRub: null,
+      pricingSource: null,
+    });
+  });
+
+  it('uses the conservative 1920-token fallback when photo dimensions cannot be parsed', async () => {
+    const minimalExifJpeg = Buffer.from('ffd8ffe10008457869660000ffda0002ffd9', 'hex');
+    const request = validRequest();
+    const evidence = request.evidence as Array<Record<string, unknown>>;
+    evidence[0] = {
+      ...evidence[0],
+      photoDataUrl: `data:image/jpeg;base64,${minimalExifJpeg.toString('base64')}`,
+    };
+    const fetchMock = (async () => new Response(JSON.stringify({
+      model: 'GigaChat/GigaChat-4-708B-A41',
+      choices: [{ finish_reason: 'stop', message: { content: validModelResponse } }],
+      usage: { prompt_tokens: 2500, completion_tokens: 100, total_tokens: 2600 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+
+    const result = await processReviewRequest(request, {
+      env: baseEnv,
+      fetchImpl: fetchMock,
+      promptText: 'SYNTHETIC REVIEWER PROMPT',
+    });
+    expect(result.httpStatus).toBe(200);
+    expect(result.body.status).toBe('ok');
+    if (result.body.status !== 'ok') return;
+    expect(result.body.provenance.cost.estimatedImageTokens).toBe(1920);
+    expect(result.body.provenance.cost.promptTokens).toBe(2500);
+    expect(result.body.provenance.cost.totalCostRub).toBe(0);
+  });
+
+  it('does not fail the response when logger.info throws', async () => {
+    const throwingLogger: ReviewLogger = {
+      info: () => {
+        throw new Error('logger boom');
+      },
+      error: () => {
+        throw new Error('logger boom');
+      },
+    };
+    const result = await processReviewRequest(validRequest(), {
+      env: baseEnv,
+      fetchImpl: successFetch(),
+      logger: throwingLogger,
+      promptText: 'SYNTHETIC REVIEWER PROMPT',
+    });
+    expect(result.httpStatus).toBe(200);
+    expect(result.body.status).toBe('ok');
+  });
+
+  it('reports pricing in health for free, env-overridden and unknown models without secrets', () => {
+    const free = getHealthResponse(baseEnv);
+    expect(free.provider.pricing).toEqual({
+      currency: 'RUB',
+      inputPerMillionRub: 0,
+      outputPerMillionRub: 0,
+      source: 'model_catalog',
+    });
+    expect(JSON.stringify(free)).not.toContain(TEST_KEY);
+    expect(JSON.stringify(free)).not.toContain('foundation-models.api.cloud.ru');
+
+    const envPriced = getHealthResponse({
+      ...baseEnv,
+      GIGACHAT_INPUT_COST_RUB_PER_MILLION: '10',
+      GIGACHAT_OUTPUT_COST_RUB_PER_MILLION: '20',
+    });
+    expect(envPriced.provider.pricing).toEqual({
+      currency: 'RUB',
+      inputPerMillionRub: 10,
+      outputPerMillionRub: 20,
+      source: 'env',
+    });
+
+    const unknown = getHealthResponse({ ...baseEnv, GIGACHAT_MODEL: 'vendor/unknown-paid-model' });
+    expect(unknown.provider.pricing).toBeNull();
   });
 });
 

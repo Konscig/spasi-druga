@@ -81,11 +81,37 @@ describe('Cloud.ru GigaChat provider configuration', () => {
     expect(status.configured).toBe(true);
     expect(status.apiKeyConfigured).toBe(true);
     expect(status.model).toBe('GigaChat/GigaChat-4-708B-A41');
+    expect(status.pricing).toEqual({
+      currency: 'RUB',
+      inputPerMillionRub: 0,
+      outputPerMillionRub: 0,
+      source: 'model_catalog',
+    });
     expect(JSON.stringify(status)).not.toContain(TEST_KEY);
     expect(JSON.stringify(status)).not.toContain('foundation-models.api.cloud.ru');
 
+    const envPriced = inspectProviderStatus({
+      GIGACHAT_API_KEY: TEST_KEY,
+      GIGACHAT_MODEL: 'vendor/unknown-model',
+      GIGACHAT_INPUT_COST_RUB_PER_MILLION: '10',
+      GIGACHAT_OUTPUT_COST_RUB_PER_MILLION: '20',
+    });
+    expect(envPriced.pricing).toEqual({
+      currency: 'RUB',
+      inputPerMillionRub: 10,
+      outputPerMillionRub: 20,
+      source: 'env',
+    });
+
+    const unknownModel = inspectProviderStatus({
+      GIGACHAT_API_KEY: TEST_KEY,
+      GIGACHAT_MODEL: 'vendor/unknown-model',
+    });
+    expect(unknownModel.pricing).toBeNull();
+
     const unconfigured = inspectProviderStatus({ GIGACHAT_API_BASE_URL: 'http://bad.example/v1' });
     expect(unconfigured.configured).toBe(false);
+    expect(unconfigured.pricing).toBeNull();
     expect(unconfigured.issues).toContain('missing_api_key');
     expect(unconfigured.issues).toContain('invalid_base_url');
   });

@@ -2,8 +2,11 @@
  * Local photo validation and preparation before a photo becomes an evidence
  * record. Files are checked by magic bytes and decoded on the device, so a
  * corrupted image or HEIC/HEIF file with a .jpg name never reaches IndexedDB,
- * the diary or the review request.
+ * the diary or the review request. Large or rotated photos are normalized to
+ * the shared 768px / <=200 KiB JPEG preprocessing preset from image-cost.
  */
+
+import { PHOTO_PREPROCESSING, fitDimensionsWithinMaxSide } from '../review/image-cost';
 
 export const MAXIMUM_UPLOAD_PHOTO_BYTES = 10 * 1024 * 1024;
 export const REVIEW_PHOTO_BYTE_LIMIT = 2 * 1024 * 1024;
@@ -231,34 +234,50 @@ async function compressPhoto(
     throw new PhotoPreparationError(processingUnavailableMessage());
   }
 
+  const { width, height } = fitDimensionsWithinMaxSide(
+    loaded.width,
+    loaded.height,
+    PHOTO_PREPROCESSING.maxSide,
+  );
+  canvas.width = width;
+  canvas.height = height;
+
   // Read the surface token instead of hard-coding a colour in TypeScript.
   const background = getComputedStyle(document.documentElement)
     .getPropertyValue('--color-bg-surface')
     .trim() || 'white';
+  context.fillStyle = background;
+  context.fillRect(0, 0, width, height);
+  context.drawImage(loaded.source, 0, 0, width, height);
 
-  for (const maxSide of [1920, 1600]) {
-    const scale = Math.min(1, maxSide / Math.max(loaded.width, loaded.height));
-    const width = Math.max(1, Math.round(loaded.width * scale));
-    const height = Math.max(1, Math.round(loaded.height * scale));
-    canvas.width = width;
-    canvas.height = height;
-    context.fillStyle = background;
-    context.fillRect(0, 0, width, height);
-    context.drawImage(loaded.source, 0, 0, width, height);
-
-    for (const quality of [0.86, 0.78, 0.7, 0.62, 0.54, 0.46, 0.4]) {
-      const blob = await canvasToJpegBlob(canvas, quality);
-      if (blob && blob.size > 0 && blob.size <= REVIEW_PHOTO_BYTE_LIMIT) {
-        return {
-          blob,
-          fileName,
-          mimeType: 'image/jpeg',
-          width,
-          height,
-          compressed: true,
-        };
-      }
+  let bestUnderTwoMiB: Blob | null = null;
+  for (const quality of PHOTO_PREPROCESSING.qualities) {
+    const blob = await canvasToJpegBlob(canvas, quality);
+    if (!blob || blob.size <= 0) continue;
+    if (blob.size <= PHOTO_PREPROCESSING.targetBytes) {
+      return {
+        blob,
+        fileName,
+        mimeType: 'image/jpeg',
+        width,
+        height,
+        compressed: true,
+      };
     }
+    if (blob.size <= REVIEW_PHOTO_BYTE_LIMIT && bestUnderTwoMiB === null) {
+      bestUnderTwoMiB = blob;
+    }
+  }
+
+  if (bestUnderTwoMiB) {
+    return {
+      blob: bestUnderTwoMiB,
+      fileName,
+      mimeType: 'image/jpeg',
+      width,
+      height,
+      compressed: true,
+    };
   }
 
   throw new PhotoPreparationError(compressionFailedMessage());
@@ -304,7 +323,12 @@ export async function preparePhotoForEvidence(file: File): Promise<PreparedPhoto
   }
 
   try {
-    if (file.size <= REVIEW_PHOTO_BYTE_LIMIT && !mustBakeOrientation) {
+    const longestSide = Math.max(loaded.width, loaded.height);
+    const needsResize = longestSide > PHOTO_PREPROCESSING.maxSide;
+    const needsSqueeze = file.size > PHOTO_PREPROCESSING.targetBytes;
+    const needsReencode = needsResize || needsSqueeze || mustBakeOrientation;
+
+    if (!needsReencode) {
       return {
         blob: typedBlob,
         fileName: file.name,

@@ -10,6 +10,12 @@ import {
 } from '../src/review/contract';
 import { validateReviewContext } from '../src/review/context';
 import {
+  computeReviewCost,
+  estimateImageTokens,
+  resolveModelPricing,
+  type ReviewCostBreakdown,
+} from '../src/review/image-cost';
+import {
   requestHasConsent,
   reviewRequestSchema,
   toReviewContext,
@@ -49,6 +55,19 @@ export type ReviewLogger = {
   error?: (metadata: Record<string, unknown>) => void;
 };
 
+function safeLog(
+  logger: ReviewLogger | undefined,
+  level: 'info' | 'error',
+  metadata: Record<string, unknown>,
+): void {
+  try {
+    if (level === 'info') logger?.info?.(metadata);
+    else logger?.error?.(metadata);
+  } catch {
+    // Logging failures must never change the API response.
+  }
+}
+
 export type ReviewServiceDeps = {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
@@ -79,6 +98,7 @@ export type ReviewProvenance = {
   photosSent: number;
   evidenceCount: number;
   criteriaCount: number;
+  cost: ReviewCostBreakdown;
 };
 
 export type ReviewSuccessResponse = {
@@ -264,7 +284,7 @@ export async function processReviewRequest(
   const startedAt = perfNow();
 
   if (!requestHasConsent(rawInput)) {
-    logger?.error?.({
+    safeLog(logger, 'error', {
       event: 'review_request_rejected',
       status: 'error',
       errorCode: 'consent_required',
@@ -277,7 +297,7 @@ export async function processReviewRequest(
   const parsedRequest = reviewRequestSchema.safeParse(rawInput);
   if (!parsedRequest.success) {
     const issues = safeRequestIssues(parsedRequest.error.issues);
-    logger?.error?.({
+    safeLog(logger, 'error', {
       event: 'review_request_rejected',
       status: 'error',
       errorCode: 'invalid_request',
@@ -292,7 +312,7 @@ export async function processReviewRequest(
   const context = toReviewContext(request);
   const contextValidation = validateReviewContext(context);
   if (!contextValidation.success) {
-    logger?.error?.({
+    safeLog(logger, 'error', {
       event: 'review_request_rejected',
       status: 'error',
       errorCode: 'invalid_context',
@@ -305,6 +325,7 @@ export async function processReviewRequest(
 
   const sanitizedEvidence: ReviewRequest['evidence'] = [];
   const photoIssues: string[] = [];
+  let estimatedImageTokens = 0;
   for (const evidence of request.evidence) {
     if (evidence.photoDataUrl === undefined) {
       sanitizedEvidence.push(evidence);
@@ -312,6 +333,7 @@ export async function processReviewRequest(
     }
     try {
       const sanitized = sanitizePhotoDataUrl(evidence.photoDataUrl);
+      estimatedImageTokens += estimateImageTokens(sanitized.width ?? 0, sanitized.height ?? 0);
       sanitizedEvidence.push({ ...evidence, photoDataUrl: sanitized.dataUrl });
     } catch (error) {
       if (error instanceof PhotoValidationError) {
@@ -322,7 +344,7 @@ export async function processReviewRequest(
     }
   }
   if (photoIssues.length > 0) {
-    logger?.error?.({
+    safeLog(logger, 'error', {
       event: 'review_request_rejected',
       status: 'error',
       errorCode: 'invalid_photo',
@@ -341,7 +363,7 @@ export async function processReviewRequest(
     responseFormat = deps.responseFormat ?? resolveResponseFormat(env);
   } catch (error) {
     if (error instanceof ProviderError) {
-      logger?.error?.({
+      safeLog(logger, 'error', {
         event: 'review_request_failed',
         status: 'error',
         errorCode: 'provider_not_configured',
@@ -373,7 +395,7 @@ export async function processReviewRequest(
   } catch (error) {
     if (error instanceof ProviderError) {
       const result = mapProviderFailure(error);
-      logger?.error?.({
+      safeLog(logger, 'error', {
         event: 'review_request_failed',
         status: 'error',
         errorCode: result.body.status === 'error' ? result.body.error.code : 'internal_error',
@@ -386,7 +408,7 @@ export async function processReviewRequest(
       });
       return result;
     }
-    logger?.error?.({
+    safeLog(logger, 'error', {
       event: 'review_request_failed',
       status: 'error',
       errorCode: 'internal_error',
@@ -408,7 +430,7 @@ export async function processReviewRequest(
         latencyMs: completion.latencyMs,
       });
       const result = mapProviderFailure(enriched);
-      logger?.error?.({
+      safeLog(logger, 'error', {
         event: 'review_request_failed',
         status: 'error',
         errorCode: result.body.status === 'error' ? result.body.error.code : 'internal_error',
@@ -425,7 +447,7 @@ export async function processReviewRequest(
 
   const validation = validateReviewResponse(parsedContent, context);
   if (!validation.success) {
-    logger?.error?.({
+    safeLog(logger, 'error', {
       event: 'review_request_failed',
       status: 'error',
       errorCode: 'review_validation_failed',
@@ -443,6 +465,11 @@ export async function processReviewRequest(
   }
 
   const report = buildReviewReport(validation.data, context);
+  const cost = computeReviewCost({
+    usage: completion.usage,
+    estimatedImageTokens,
+    pricing: resolveModelPricing(env, config.model),
+  });
   const body: ReviewSuccessResponse = {
     status: 'ok',
     mode: 'real_ai',
@@ -464,10 +491,11 @@ export async function processReviewRequest(
       photosSent: payload.stats.photoCount,
       evidenceCount: payload.stats.evidenceCount,
       criteriaCount: payload.stats.criteriaCount,
+      cost,
     },
   };
 
-  logger?.info?.({
+  safeLog(logger, 'info', {
     event: 'review_request_succeeded',
     status: 'ok',
     model: completion.model,
@@ -482,6 +510,10 @@ export async function processReviewRequest(
     photosSent: payload.stats.photoCount,
     evidenceCount: payload.stats.evidenceCount,
     criteriaCount: payload.stats.criteriaCount,
+    estimatedImageTokens,
+    promptCostRub: cost.inputCostRub,
+    totalCostRub: cost.totalCostRub,
+    pricingSource: cost.pricing?.source ?? null,
   });
 
   return { httpStatus: 200, body };

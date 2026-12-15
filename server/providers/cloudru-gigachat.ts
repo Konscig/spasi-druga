@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { z } from 'zod';
 import type { ChatMessage } from '../../src/review/build-payload';
+import { resolveModelPricing, type ModelPricing } from '../../src/review/image-cost';
 
 export const CLOUDRU_DEFAULT_BASE_URL = 'https://foundation-models.api.cloud.ru/v1';
 export const CLOUDRU_ALLOWED_HOST = 'foundation-models.api.cloud.ru';
@@ -70,6 +71,7 @@ export type ProviderStatus = {
   modelConfigured: boolean;
   model: string | null;
   responseFormat: ResponseFormatMode | null;
+  pricing: ModelPricing | null;
   issues: string[];
 };
 
@@ -236,6 +238,7 @@ export function inspectProviderStatus(env: NodeJS.ProcessEnv = process.env): Pro
     modelConfigured: Boolean(model),
     model,
     responseFormat,
+    pricing: resolveModelPricing(env, model),
     issues,
   };
 }

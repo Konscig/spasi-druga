@@ -204,6 +204,38 @@ test('review preview stays within one viewport without horizontal overflow on de
   await expect(page.locator('#app-tab-review')).toBeFocused();
 });
 
+test('real review consent cost estimate stays within mobile and zoom viewports without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterDemo(page);
+  await seedScenario(page, 'completed-full');
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await openStages(page);
+  await page.getByRole('button', { name: /Итог маршрута/ }).click();
+  await expect(page.locator('#open-review-button')).toBeVisible();
+  await page.locator('#open-review-button').click();
+  const review = page.getByTestId('final-review');
+  await expect(review).toBeVisible();
+  await expect(review.getByText('GigaChat готов', { exact: true })).toBeVisible();
+  await review.getByTestId('start-real-review').click();
+  await expect(review.getByRole('heading', { name: 'Перед отправкой' })).toBeVisible();
+  await expect(review.getByTestId('review-cost-estimate')).toBeVisible();
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 195, height: 422 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(review).toBeVisible();
+    await expect(review.getByTestId('review-cost-estimate')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const phoneFrame = await page.locator('.phone-frame').boundingBox();
+    expect(phoneFrame).not.toBeNull();
+    expect(phoneFrame!.width).toBeLessThanOrEqual(viewport.width);
+    expect(phoneFrame!.height).toBeLessThanOrEqual(viewport.height);
+  }
+});
+
 test('active step and photo upload remain within mobile viewport without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const modal = await startRoute(page);

@@ -7,6 +7,8 @@ import { StageBriefCollapsed, StageBriefFull } from './StageBrief';
 import { ReviewSources, SourcesNote, StageSources } from './evidenceSources';
 import { TestPhotoReviewPreview } from './TestPhotoReviewPreview';
 import { CleaningFrequencyQuiz } from './CleaningFrequencyQuiz';
+import { ReviewActualCost, ReviewCostNotice } from './ReviewCostNotice';
+import { resolveModelPricing } from '../review/image-cost';
 import { PhotoPreparationError, preparePhotoForEvidence } from './photo-pipeline';
 import { environmentChecklistItems } from './stepCopy';
 import { clearQuestStorySeen, hasSeenQuestStory, markQuestStorySeen } from './story-client';
@@ -1164,6 +1166,9 @@ export function App() {
     ? [...photos].reverse().find((photo) => photo.stageId === currentStage.id)
     : undefined;
   const reviewComposition = engineState ? summarizeRealReviewComposition(engineState, photos) : null;
+  const resolvedReviewPricing = reviewHealth.status === 'available'
+    ? reviewHealth.pricing ?? resolveModelPricing({}, reviewHealth.model)
+    : null;
   const theory = currentStage?.theory;
   const selectedTheoryOptionId = currentStage ? theorySelections[currentStage.id] ?? '' : '';
   const selectedTheoryOption = theory?.options.find((option) => option.id === selectedTheoryOptionId);
@@ -1771,7 +1776,7 @@ export function App() {
                         <div className="upload-zone">
                           <CameraIcon />
                           <span>JPG, PNG или WebP · до 10 МБ</span>
-                          <span className="upload-zone-hint">Большие фото уменьшим автоматически до 2 МБ для ревью.</span>
+                          <span className="upload-zone-hint">Большие фото уменьшим до 768 px по длинной стороне и сожмём для ревью — детали сохранятся.</span>
                         </div>
                       ) : textEvidenceKinds.has(stepView.evidenceKind) ? (
                         <div className="evidence-input-group">
@@ -2586,12 +2591,19 @@ export function App() {
                               Не попадут в отправку: {reviewComposition.excludedPhotoNames.join(', ')} — файл больше 2 МБ или формат не JPEG, PNG, WebP.
                             </p>
                           )}
+                          {reviewComposition && (
+                            <ReviewCostNotice
+                              photoCount={reviewComposition.photoNames.length}
+                              pricing={resolvedReviewPricing}
+                              model={reviewHealth.status === 'available' ? reviewHealth.model : null}
+                            />
+                          )}
                           <div className="consent-block">
                             <p className="section-label">Что уйдёт</p>
                             <ul className="consent-list">
                               <li>Версия сценария и статус маршрута.</li>
                               <li>Критерии оценки и записи-свидетельства.</li>
-                              <li>Фото — до 4, JPEG/PNG/WebP, до 2 МБ; EXIF вырезается.</li>
+                              <li>Фото — до 4; на устройстве сжимаем до 768 px по длинной стороне (≈200 КБ), EXIF вырезается; сервер принимает JPEG/PNG/WebP до 2 МБ.</li>
                             </ul>
                           </div>
                           <div className="consent-block">
@@ -2636,6 +2648,10 @@ export function App() {
                               <p className="field-hint">Модель: {applicableRealReview.provenance.model} · {formatLatency(applicableRealReview.provenance.latencyMs)}</p>
                               <span className="status-pill status-pill-available">GigaChat</span>
                             </div>
+                            <ReviewActualCost
+                              provenance={applicableRealReview.provenance}
+                              healthPricing={resolvedReviewPricing}
+                            />
                             <p>{applicableRealReview.report.summary}</p>
                             <div className="review-sections">
                               <section aria-labelledby="real-review-strengths-title">

@@ -7,8 +7,17 @@ export const testPhotoNextToFood = resolve(process.cwd(), 'fixtures/test-photos/
 
 export type ReviewMockHandler = (route: Route, request: Request) => Promise<void> | void;
 
+export type MockModelPricing = {
+  currency: 'RUB';
+  inputPerMillionRub: number;
+  outputPerMillionRub: number;
+  source: 'env' | 'model_catalog';
+};
+
 export type AiMockState = {
   health: 'available' | 'unconfigured' | 'unreachable';
+  model: string | null;
+  pricing: MockModelPricing | null;
   reviewHandler: ReviewMockHandler | null;
   healthRequests: string[];
   reviewRequests: Array<{ url: string; body: unknown }>;
@@ -27,6 +36,13 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
 
   const state: AiMockState = {
     health: 'available',
+    model: 'GigaChat/GigaChat-4-708B-A41',
+    pricing: {
+      currency: 'RUB',
+      inputPerMillionRub: 0,
+      outputPerMillionRub: 0,
+      source: 'model_catalog',
+    },
     reviewHandler: null,
     healthRequests: [],
     reviewRequests: [],
@@ -60,9 +76,10 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
             apiKeyConfigured: true,
             baseUrlValid: true,
             modelConfigured: true,
-            model: 'GigaChat/GigaChat-4-708B-A41',
+            model: state.model,
             responseFormat: 'json_schema',
             issues: [],
+            pricing: state.pricing,
           }
           : {
             configured: false,
@@ -72,6 +89,7 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
             model: null,
             responseFormat: null,
             issues: ['missing_api_key'],
+            pricing: null,
           },
       }),
     });
@@ -194,11 +212,29 @@ export function makeReviewSuccessBody(snapshotId: string) {
       requestId: 'req-qa-1',
       responseFormat: 'json_schema',
       latencyMs: 1234,
-      usage: { prompt_tokens: 123, completion_tokens: 45, total_tokens: 168 },
+      usage: { prompt_tokens: 5070, completion_tokens: 543, total_tokens: 5613 },
       finishReason: 'stop',
       photosSent: 3,
       evidenceCount: 4,
       criteriaCount: 8,
+      cost: {
+        currency: 'RUB',
+        pricing: {
+          currency: 'RUB',
+          inputPerMillionRub: 0,
+          outputPerMillionRub: 0,
+          source: 'model_catalog',
+        },
+        estimatedImageTokens: 2670,
+        promptTokens: 5070,
+        completionTokens: 543,
+        totalTokens: 5613,
+        inputCostRub: 0,
+        outputCostRub: 0,
+        estimatedImageInputCostRub: 0,
+        estimatedTextInputCostRub: 0,
+        totalCostRub: 0,
+      },
     },
   };
 }
@@ -556,6 +592,10 @@ export async function readJournalPages(page: Page): Promise<JournalPageSnapshot[
     }
   }
   return pages;
+}
+
+export async function readNormalizedText(locator: Locator): Promise<string> {
+  return (await locator.innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export async function expectNoHorizontalOverflow(page: Page) {

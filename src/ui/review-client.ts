@@ -1,4 +1,5 @@
 import { syntheticReviewCriteria } from '../review/criteria';
+import type { ModelPricing, ReviewCostBreakdown } from '../review/image-cost';
 import {
   MAX_EVIDENCE_TEXT_LENGTH,
   MAX_PHOTO_BYTES,
@@ -20,7 +21,7 @@ import type { StoredPhoto } from '../storage/indexed-db';
 
 export type ReviewHealthState =
   | { status: 'checking' }
-  | { status: 'available'; model: string | null }
+  | { status: 'available'; model: string | null; pricing?: ModelPricing | null }
   | { status: 'unavailable' }
   | { status: 'unreachable' };
 
@@ -40,6 +41,7 @@ export type RealReviewProvenance = {
   photosSent?: number;
   evidenceCount?: number;
   criteriaCount?: number;
+  cost?: ReviewCostBreakdown;
 };
 
 export type RealReviewResponse = {
@@ -95,6 +97,73 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function parseModelPricingValue(value: unknown): ModelPricing | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  if (value.currency !== 'RUB') return undefined;
+  const input = value.inputPerMillionRub;
+  const output = value.outputPerMillionRub;
+  const source = value.source;
+  if (typeof input !== 'number' || !Number.isFinite(input) || input < 0) return undefined;
+  if (typeof output !== 'number' || !Number.isFinite(output) || output < 0) return undefined;
+  if (source !== 'env' && source !== 'model_catalog') return undefined;
+  return {
+    currency: 'RUB',
+    inputPerMillionRub: input,
+    outputPerMillionRub: output,
+    source,
+  };
+}
+
+function parseNullableNonNegativeNumber(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
+  return undefined;
+}
+
+function parseReviewCostBreakdown(value: unknown): ReviewCostBreakdown | undefined {
+  if (!isRecord(value)) return undefined;
+  if (value.currency !== 'RUB') return undefined;
+  const pricing = 'pricing' in value ? parseModelPricingValue(value.pricing) : null;
+  if (pricing === undefined) return undefined;
+  if (typeof value.estimatedImageTokens !== 'number' || !Number.isFinite(value.estimatedImageTokens) || value.estimatedImageTokens < 0) {
+    return undefined;
+  }
+  const promptTokens = parseNullableNonNegativeNumber(value.promptTokens);
+  const completionTokens = parseNullableNonNegativeNumber(value.completionTokens);
+  const totalTokens = parseNullableNonNegativeNumber(value.totalTokens);
+  const inputCostRub = parseNullableNonNegativeNumber(value.inputCostRub);
+  const outputCostRub = parseNullableNonNegativeNumber(value.outputCostRub);
+  const estimatedImageInputCostRub = parseNullableNonNegativeNumber(value.estimatedImageInputCostRub);
+  const estimatedTextInputCostRub = parseNullableNonNegativeNumber(value.estimatedTextInputCostRub);
+  const totalCostRub = parseNullableNonNegativeNumber(value.totalCostRub);
+  if (
+    promptTokens === undefined
+    || completionTokens === undefined
+    || totalTokens === undefined
+    || inputCostRub === undefined
+    || outputCostRub === undefined
+    || estimatedImageInputCostRub === undefined
+    || estimatedTextInputCostRub === undefined
+    || totalCostRub === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    currency: 'RUB',
+    pricing,
+    estimatedImageTokens: value.estimatedImageTokens,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    inputCostRub,
+    outputCostRub,
+    estimatedImageInputCostRub,
+    estimatedTextInputCostRub,
+    totalCostRub,
+  };
 }
 
 export function buildReviewSnapshotId(state: QuestEngineState | null): string | null {
@@ -376,6 +445,9 @@ function parseProvenance(value: unknown): RealReviewProvenance | null {
       typeof entry[1] === 'number' && Number.isFinite(entry[1])
     )))
     : undefined;
+  const cost = value.cost === undefined || value.cost === null
+    ? undefined
+    : parseReviewCostBreakdown(value.cost);
 
   return {
     snapshotId: value.snapshotId,
@@ -393,6 +465,7 @@ function parseProvenance(value: unknown): RealReviewProvenance | null {
     ...(typeof value.photosSent === 'number' && Number.isFinite(value.photosSent) ? { photosSent: value.photosSent } : {}),
     ...(typeof value.evidenceCount === 'number' && Number.isFinite(value.evidenceCount) ? { evidenceCount: value.evidenceCount } : {}),
     ...(typeof value.criteriaCount === 'number' && Number.isFinite(value.criteriaCount) ? { criteriaCount: value.criteriaCount } : {}),
+    ...(cost ? { cost } : {}),
   };
 }
 
@@ -471,9 +544,13 @@ export async function fetchReviewHealth(signal?: AbortSignal): Promise<ReviewHea
   const configured = body.provider.configured === true;
   const apiKeyConfigured = body.provider.apiKeyConfigured === true;
   if (!configured || !apiKeyConfigured) return { status: 'unavailable' };
+  const pricing = 'pricing' in body.provider
+    ? parseModelPricingValue(body.provider.pricing)
+    : undefined;
   return {
     status: 'available',
     model: typeof body.provider.model === 'string' ? body.provider.model : null,
+    ...(pricing !== undefined ? { pricing } : {}),
   };
 }
 

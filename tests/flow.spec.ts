@@ -18,6 +18,7 @@ import {
   openMapTab,
   openStages,
   readJournalPages,
+  readNormalizedText,
   seedScenario,
   startRoute,
   syntheticPhoto,
@@ -442,10 +443,11 @@ test('checklist requires all four items and stores the summarized value; theory 
   });
 });
 
-test('photo upload accepts a real owner test JPEG, rejects HEIC disguised as JPG and a corrupt file without saving evidence', async ({ page }) => {
+test('photo upload accepts a real owner test JPEG preprocessed to 768x576 and ≤200 KiB, rejects HEIC disguised as JPG and a corrupt file without saving evidence', async ({ page }) => {
   const modal = await startRoute(page);
   await modal.getByRole('button', { name: 'Отметить действие' }).click();
   await expect(modal.locator('[data-testid="evidence-location_photo"]')).toBeVisible();
+  await expect(modal).toContainText('Большие фото уменьшим до 768 px по длинной стороне и сожмём для ревью — детали сохранятся.');
   const fileInput = modal.locator('input[type="file"]');
 
   await fileInput.setInputFiles({
@@ -477,12 +479,16 @@ test('photo upload accepts a real owner test JPEG, rejects HEIC disguised as JPG
   expect(stored).toMatchObject({
     fileName: 'litter-next-to-food.jpg',
     mimeType: 'image/jpeg',
-    size: sourceBytes.length,
-    sha256: sourceHash,
+    width: 768,
+    height: 576,
   });
+  expect(stored.size).toBeGreaterThan(0);
+  expect(stored.size).toBeLessThanOrEqual(200 * 1024);
+  expect(stored.size).toBeLessThan(sourceBytes.length);
+  expect(stored.sha256).not.toEqual(sourceHash);
 });
 
-test('oversized JPEG upload is compressed to at most 2 MiB', async ({ page }) => {
+test('oversized JPEG upload is compressed to 768x576 and at most 200 KiB', async ({ page }) => {
   const modal = await startRoute(page);
   await modal.getByRole('button', { name: 'Отметить действие' }).click();
   await expect(modal.locator('[data-testid="evidence-location_photo"]')).toBeVisible();
@@ -499,8 +505,10 @@ test('oversized JPEG upload is compressed to at most 2 MiB', async ({ page }) =>
   const [stored] = await loadPhotoSummaries(page);
   expect(stored.fileName).toBe('large-location.jpg');
   expect(stored.mimeType).toBe('image/jpeg');
+  expect(stored.width).toBe(768);
+  expect(stored.height).toBe(576);
   expect(stored.size).toBeGreaterThan(0);
-  expect(stored.size).toBeLessThanOrEqual(2 * 1024 * 1024);
+  expect(stored.size).toBeLessThanOrEqual(200 * 1024);
   expect(stored.size).toBeLessThan(oversized.length);
 });
 
@@ -539,11 +547,11 @@ test('EXIF-oriented JPEG upload is re-encoded with upright dimensions', async ({
   const [stored] = await loadPhotoSummaries(page);
   expect(stored.fileName).toBe('rotated-photo.jpg');
   expect(stored.mimeType).toBe('image/jpeg');
-  expect(stored.size).toBeLessThanOrEqual(2 * 1024 * 1024);
+  expect(stored.size).toBeLessThanOrEqual(200 * 1024);
   expect(stored.size).not.toBe(oriented.length);
   expect(stored.width).toBeLessThan(stored.height);
-  expect(stored.width).toBe(1440);
-  expect(stored.height).toBe(1920);
+  expect(stored.width).toBe(576);
+  expect(stored.height).toBe(768);
 });
 
 test('aggregates repeated failed attempts into one honest card at the educational limit without achievement', async ({ page }) => {
@@ -851,6 +859,14 @@ test('real AI review sends consent payload, shows pending then three report sect
   await expect(review.getByText('GigaChat готов', { exact: true })).toBeVisible();
   await review.getByTestId('start-real-review').click();
   await expect(review.getByRole('heading', { name: 'Перед отправкой' })).toBeVisible();
+  const costEstimate = review.getByTestId('review-cost-estimate');
+  await expect(costEstimate).toBeVisible();
+  const costEstimateText = await readNormalizedText(costEstimate);
+  expect(costEstimateText).toContain('Фото: 3 × ≈1 400 = ≈4 200 токенов');
+  expect(costEstimateText).toContain('Весь запрос: ≈6 600 токенов + ответ до 1 800 токенов');
+  expect(costEstimateText).toContain('По тарифу Cloud.ru: 0 ₽ — модель GigaChat/GigaChat-4-708B-A41 сейчас бесплатна (вход и выход 0 ₽/1 млн токенов).');
+  expect(costEstimateText).toContain('Оценка до отправки; точные токены и стоимость появятся в отчёте после ответа GigaChat.');
+  expect(await readNormalizedText(review)).toContain('Фото — до 4; на устройстве сжимаем до 768 px по длинной стороне (≈200 КБ), EXIF вырезается; сервер принимает JPEG/PNG/WebP до 2 МБ.');
   expect(ai.reviewRequests).toHaveLength(0);
 
   await review.getByRole('button', { name: 'Отправить и получить разбор' }).click();
@@ -905,6 +921,9 @@ test('real AI review sends consent payload, shows pending then three report sect
   await expect(report).toContainText('Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?');
   await expect(report).toContainText('Модель: GigaChat-4-708B-A41B:1.2.17.11 · 1.2 с');
   await expect(report).toContainText('Отчёт не меняет маршрут и навык и не является диагнозом или лечением.');
+  const actualCost = report.getByTestId('review-actual-cost');
+  await expect(actualCost).toBeVisible();
+  expect(await readNormalizedText(actualCost)).toBe('Токены: 5 070 вход / 543 выход / 5 613 всего · фото ≈2 670 токенов входа · стоимость: 0 ₽ (тариф модели 0 ₽/1 млн)');
   await expect(report.getByTestId('review-sources')).toBeVisible();
   await expect(review.getByTestId('cleaning-frequency-quiz')).toHaveCount(1);
   expect(await review.evaluate((element) => {
@@ -920,6 +939,14 @@ test('real AI review sends consent payload, shows pending then three report sect
   });
   expect(stored).not.toBeNull();
   expect(stored.snapshotId).toBe(body.snapshotId);
+  expect(stored.provenance.cost).toMatchObject({
+    currency: 'RUB',
+    estimatedImageTokens: 2670,
+    promptTokens: 5070,
+    completionTokens: 543,
+    totalTokens: 5613,
+    totalCostRub: 0,
+  });
   expect(ai.reviewRequests).toHaveLength(1);
 
   await page.reload();
@@ -927,7 +954,9 @@ test('real AI review sends consent payload, shows pending then three report sect
   await navigateToOutcome(page);
   const reopened = await openFinalReview(page);
   await expect(reopened.getByRole('heading', { name: 'Разбор готов' })).toBeVisible();
-  await expect(reopened.getByTestId('real-review-report')).toBeVisible();
+  const reopenedReport = reopened.getByTestId('real-review-report');
+  await expect(reopenedReport).toBeVisible();
+  expect(await readNormalizedText(reopenedReport.getByTestId('review-actual-cost'))).toBe('Токены: 5 070 вход / 543 выход / 5 613 всего · фото ≈2 670 токенов входа · стоимость: 0 ₽ (тариф модели 0 ₽/1 млн)');
   await expect(reopened.getByTestId('cleaning-frequency-quiz')).toHaveCount(1);
   expect(ai.reviewRequests).toHaveLength(1);
 
@@ -940,6 +969,85 @@ test('real AI review sends consent payload, shows pending then three report sect
   await expect(page.locator('#map-open-q0')).toContainText('Сейчас');
   expect(await page.evaluate(() => localStorage.getItem('spasi-druga-real-review-v1'))).toBeNull();
   expect(await loadSnapshotInPage(page)).toEqual({ session: null, photos: [] });
+});
+
+test('real review consent shows unknown-model pricing without 0 ₽, and paid rate estimates rubles', async ({ page }) => {
+  const externalRequests = trackExternalRequests(page);
+  await enterDemo(page);
+  const ai = aiMocks(page);
+  ai.model = 'GigaChat/Unknown-Paid-Model';
+  ai.pricing = null;
+  await seedScenario(page, 'completed-full');
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await navigateToOutcome(page);
+  const review = await openFinalReview(page);
+  await expect(review.getByText('GigaChat готов', { exact: true })).toBeVisible();
+  await review.getByTestId('start-real-review').click();
+  await expect(review.getByRole('heading', { name: 'Перед отправкой' })).toBeVisible();
+  const estimate = review.getByTestId('review-cost-estimate');
+  await expect(estimate).toBeVisible();
+  const unknownText = await readNormalizedText(estimate);
+  expect(unknownText).toContain('Фото: 3 × ≈1 400 = ≈4 200 токенов');
+  expect(unknownText).toContain('Весь запрос: ≈6 600 токенов + ответ до 1 800 токенов');
+  expect(unknownText).toContain('Тариф модели не задан: токены учтены, стоимость уточнит сервер после ответа.');
+  expect(unknownText).not.toContain('0 ₽');
+  expect(unknownText).not.toContain('бесплатна');
+  expect(ai.reviewRequests).toEqual([]);
+  expect(externalRequests).toEqual([]);
+
+  await review.getByRole('button', { name: 'Не передавать данные' }).click();
+  await expect(review.getByText(/Вы отказались от внешней передачи/)).toBeVisible();
+  await review.getByRole('button', { name: 'Назад к итогу' }).click();
+  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
+
+  ai.model = 'GigaChat/GigaChat-4-708B-A41';
+  ai.pricing = {
+    currency: 'RUB',
+    inputPerMillionRub: 1000,
+    outputPerMillionRub: 2000,
+    source: 'env',
+  };
+  const reopened = await openFinalReview(page);
+  await expect(reopened.getByText('GigaChat готов', { exact: true })).toBeVisible();
+  await reopened.getByTestId('start-real-review').click();
+  await expect(reopened.getByRole('heading', { name: 'Перед отправкой' })).toBeVisible();
+  const paidText = await readNormalizedText(reopened.getByTestId('review-cost-estimate'));
+  expect(paidText).toContain('Фото: 3 × ≈1 400 = ≈4 200 токенов');
+  expect(paidText).toContain('По тарифу Cloud.ru: вход ≈6,60 ₽ · ответ ≈1,60 ₽ (≈800 токенов), максимум ≈3,60 ₽ (1 800 токенов) · итог ≈8,20 ₽, максимум ≈10,20 ₽.');
+  expect(paidText).not.toMatch(/(^|\s)0 ₽/);
+  expect(paidText).not.toContain('бесплатна');
+  expect(ai.reviewRequests).toEqual([]);
+  expect(externalRequests).toEqual([]);
+});
+
+test('real review report falls back to usage and pricing when provenance.cost is absent', async ({ page }) => {
+  await enterDemo(page);
+  const ai = aiMocks(page);
+  await seedScenario(page, 'completed-full');
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await navigateToOutcome(page);
+  ai.reviewHandler = async (route, request) => {
+    const requestBody = request.postDataJSON();
+    const responseBody = makeReviewSuccessBody(requestBody.snapshotId);
+    delete (responseBody.provenance as { cost?: unknown }).cost;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(responseBody),
+    });
+  };
+  const review = await openFinalReview(page);
+  await expect(review.getByText('GigaChat готов', { exact: true })).toBeVisible();
+  await review.getByTestId('start-real-review').click();
+  await expect(review.getByRole('heading', { name: 'Перед отправкой' })).toBeVisible();
+  await review.getByRole('button', { name: 'Отправить и получить разбор' }).click();
+  await expect(review.getByRole('heading', { name: 'Разбор готов' })).toBeVisible();
+  const report = review.getByTestId('real-review-report');
+  await expect(report).toBeVisible();
+  expect(await readNormalizedText(report.getByTestId('review-actual-cost'))).toBe('Токены: 5 070 вход / 543 выход / 5 613 всего · фото ≈4 200 токенов входа · стоимость: 0 ₽ (тариф модели 0 ₽/1 млн)');
+  expect(ai.reviewRequests).toHaveLength(1);
 });
 
 test('real AI review errors are explicit, allow retry, and never silently fall back to the educational example', async ({ page }) => {
