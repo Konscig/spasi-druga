@@ -30,6 +30,8 @@ function entryCountLabel(count: number): string {
 export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
   const [pageIndex, setPageIndex] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
+  const hasNavigatedRef = useRef(false);
   const reducedMotion = usePrefersReducedMotion();
   const pageCount = Math.max(1, entries.length);
   const visibleEntry = entries[pageIndex];
@@ -38,8 +40,21 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
     setPageIndex((index) => Math.min(index, pageCount - 1));
   }, [pageCount]);
 
+  useEffect(() => {
+    if (!hasNavigatedRef.current) return;
+    const card = rootRef.current;
+    const scroller = card?.closest('.screen-scroll');
+    if (card && scroller instanceof HTMLElement) {
+      const cardRect = card.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
+      scroller.scrollTop += cardRect.top - scrollerRect.top - 8;
+    }
+  }, [pageIndex]);
+
   function moveTo(index: number) {
-    setPageIndex(Math.max(0, Math.min(pageCount - 1, index)));
+    const next = Math.max(0, Math.min(pageCount - 1, index));
+    if (next !== pageIndex) hasNavigatedRef.current = true;
+    setPageIndex(next);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -76,7 +91,7 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
   }
 
   return (
-    <section className="journal-card scrapbook-card" aria-labelledby="journal-title" data-testid="journal">
+    <section ref={rootRef} className="journal-card scrapbook-card" aria-labelledby="journal-title" data-testid="journal">
       <header className="journal-heading">
         <div>
           <p className="eyebrow">Только на этом устройстве</p>
@@ -118,7 +133,7 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
                     <time dateTime={visibleEntry.at}>{displayDate(visibleEntry.at)}</time>
                   </div>
                   <div className="album-entry-content">
-                    <span className="album-entry-number">Глава {pageIndex + 1}</span>
+                    <span className="album-entry-number">Запись {pageIndex + 1}</span>
                     <h2>{visibleEntry.title}</h2>
                     <p>{visibleEntry.detail}</p>
                     {visibleEntry.photoUrl && (
@@ -135,7 +150,6 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
                       </motion.figure>
                     )}
                   </div>
-                  <span className="album-page-corner" aria-hidden="true">{pageIndex + 1}</span>
                 </article>
               )}
             </motion.div>
@@ -163,7 +177,7 @@ export function JournalAlbum({ entries }: { entries: JournalAlbumEntry[] }) {
         </div>
       )}
 
-      <p className="album-hint">Листайте стрелками или свайпом.</p>
+      {entries.length > 1 && <p className="album-hint">Листайте стрелками или свайпом.</p>}
     </section>
   );
 }

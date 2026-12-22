@@ -304,6 +304,11 @@ export async function startRouteToBrief(page: Page) {
   await expect(page.getByText('Нет ли сейчас причины срочно обратиться за помощью?')).toBeVisible();
   await page.getByRole('radio', { name: /Сейчас нет такой причины/ }).check();
   await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
+  const story = page.getByTestId('quest-story');
+  if (await story.count()) {
+    await expect(story).toBeVisible();
+    await story.getByRole('button', { name: /Начать путь|Продолжить путь/ }).click();
+  }
   const modal = page.getByTestId('step-modal');
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');

@@ -138,6 +138,10 @@ test('stage brief shows now/todo/result with sources, reveals begin after delay,
   await page.getByRole('radio', { name: /Сейчас нет такой причины/ }).check();
   const submitAt = Date.now();
   await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
+  const story = page.getByTestId('quest-story');
+  await expect(story).toBeVisible();
+  await expect(story).toContainText('Тёплый путь к уютному уголку');
+  await story.getByRole('button', { name: 'Начать путь' }).click();
   const modal = page.getByTestId('step-modal');
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
@@ -218,7 +222,20 @@ test('top stop button opens confirmation, cancel returns focus, and confirm stop
   await expect(dialog.getByRole('heading', { name: 'Остановить маршрут?' })).toBeVisible();
   await expect(dialog.getByText('Продолжить будет нельзя. Прогресс сохранится в дневнике.')).toBeVisible();
   await expect(dialog).toBeFocused();
-  await dialog.getByRole('button', { name: 'Продолжить шаг' }).click();
+  const stopConfirmButton = dialog.getByRole('button', { name: 'Остановить маршрут', exact: true });
+  const continueButton = dialog.getByRole('button', { name: 'Продолжить этап' });
+  await page.keyboard.press('Tab');
+  await expect(stopConfirmButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(continueButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(stopConfirmButton).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(topStop).toBeFocused();
+  await topStop.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Продолжить этап' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
@@ -239,6 +256,27 @@ test('top stop button opens confirmation, cancel returns focus, and confirm stop
       photoCount: snapshot.photos.length,
     };
   }).toEqual({ routeStatus: 'stopped', stopReason: 'user', photoCount: 0 });
+});
+
+test('outcome keeps both actions visible at 320 px and the active Map tab returns to the quest map', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await enterDemo(page);
+  await seedScenario(page, 'completed-full');
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await openStages(page);
+  await page.getByRole('button', { name: /Итог маршрута/ }).click();
+  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
+  const tabsBox = await page.locator('.app-tabs').boundingBox();
+  const mapButtonBox = await page.getByRole('button', { name: 'К карте пути' }).boundingBox();
+  expect(tabsBox).not.toBeNull();
+  expect(mapButtonBox).not.toBeNull();
+  expect(mapButtonBox!.y + mapButtonBox!.height).toBeLessThanOrEqual(tabsBox!.y);
+  await page.getByRole('button', { name: 'Карта' }).click();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await openJournal(page);
+  await page.getByRole('button', { name: 'Карта' }).click();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
 });
 
 test('root map and quest stages keep locked content out of DOM, ARIA, hover and keyboard focus', async ({ page }) => {
@@ -305,7 +343,7 @@ test('root map and quest stages keep locked content out of DOM, ARIA, hover and 
   for (let index = 0; index < 4; index += 1) {
     const node = lockedStages.nth(index);
     const lines = (await node.innerText()).split('\n').map((line) => line.trim()).filter(Boolean);
-    expect(lines).toEqual([`Шаг ${index + 1}`, 'Закрыто']);
+    expect(lines).toEqual([`Этап ${index + 1}`, 'Закрыто']);
     await expect(node.locator('button, a, input, select, textarea, [tabindex], [role="button"], [contenteditable="true"]')).toHaveCount(0);
   }
   await expect(stages.getByRole('button')).toHaveCount(3);
@@ -336,7 +374,7 @@ test('root map and quest stages keep locked content out of DOM, ARIA, hover and 
   const lockedLines = await activeLocked.evaluateAll((nodes) => nodes.map((node) => (
     (node as HTMLElement).innerText.split('\n').map((line) => line.trim()).filter(Boolean)
   )));
-  expect(lockedLines).toEqual([['Шаг 3', 'Закрыто'], ['Шаг 4', 'Закрыто']]);
+  expect(lockedLines).toEqual([['Этап 3', 'Закрыто'], ['Этап 4', 'Закрыто']]);
   const activeText = await activeStages.evaluate((element) => element.textContent ?? '');
   const activeAria = await activeStages.evaluate((element) => Array.from(element.querySelectorAll('*')).map((node) => `${node.getAttribute('aria-label') ?? ''} ${node.getAttribute('title') ?? ''} ${node.getAttribute('alt') ?? ''}`).join(' '));
   for (const value of [
@@ -457,20 +495,20 @@ test('step screens show one action and one evidence at a time without old ration
   await expectClean();
   await modal.getByRole('button', { name: 'Продолжить' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'check');
-  await expect(modal.getByRole('heading', { name: 'Проверка шага' })).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Проверка этапа' })).toBeVisible();
   await expect(modal.locator('[data-testid^="evidence-"]')).toHaveCount(0);
   await expect(modal.locator('input, textarea')).toHaveCount(0);
   await expect(modal.locator('.step-footer .primary-button')).toHaveCount(1);
-  await expect(modal.locator('.step-footer .primary-button')).toHaveText('Проверить шаг');
+  await expect(modal.locator('.step-footer .primary-button')).toHaveText('Проверить этап');
   await expectClean();
 
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
+  await modal.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
-  await expect(modal.getByRole('heading', { name: 'Шаг пройден' })).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Этап пройден' })).toBeVisible();
   await expect(modal.locator('[data-testid^="evidence-"]')).toHaveCount(0);
   await expect(modal.locator('input, textarea')).toHaveCount(0);
   await expect(modal.locator('.step-footer .primary-button')).toHaveCount(1);
-  await expect(modal.locator('.step-footer .primary-button')).toContainText('Следующий шаг');
+  await expect(modal.locator('.step-footer .primary-button')).toContainText('Следующий этап');
   await expectClean();
 });
 
@@ -539,10 +577,10 @@ test('safe stop button stays visible without scrolling on brief, checklist, theo
   await modal.getByRole('button', { name: 'Продолжить' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'check');
   await expectStopVisible();
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
+  await modal.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
   await expectStopVisible();
-  await modal.getByRole('button', { name: /Следующий шаг/ }).click();
+  await modal.getByRole('button', { name: /Следующий этап/ }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
   await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
   await expectStopVisible();
@@ -677,7 +715,7 @@ test('demo login is local-only, forgets its password, and the active map animate
   expect(animations.markerAnimations.some((animation) => animation.state === 'running')).toBe(true);
   expect(animations.cardTransform).not.toBe('none');
   await expect(page.getByText('Сейчас', { exact: true })).toBeVisible();
-  await expect(page.locator('#map-open-quest')).toContainText('Доступен');
+  await expect(page.locator('#map-open-quest')).toContainText('После знакомства');
   const initialTransform = animations.cardTransform;
   await expect.poll(async () => page.evaluate(() => getComputedStyle(document.querySelector('#map-open-quest .quest-card')!).transform), { timeout: 3000 })
     .not.toBe(initialTransform);
@@ -701,7 +739,7 @@ test('reduced motion disables map/screen loops and transitions while keeping sta
   await enterDemo(page);
   await expect(page.locator('main')).toHaveAttribute('data-reduced-motion', 'true');
   await expect(page.getByText('Сейчас', { exact: true })).toBeVisible();
-  await expect(page.locator('#map-open-quest')).toContainText('Доступен');
+  await expect(page.locator('#map-open-quest')).toContainText('После знакомства');
 
   const reduced = await page.evaluate(() => {
     const card = document.querySelector('#map-open-quest .quest-card');

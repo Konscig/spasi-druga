@@ -66,19 +66,13 @@ test('runs Q0 with optional fields skipped, restores an evidence step and photo 
   await openStages(page);
   await expect(page.locator('#stage-open-step')).toHaveAttribute('aria-label', 'Открыть задание: Уютный уголок');
 
-  const reloadOpenAt = Date.now();
   const resumed = await openCurrentStepFromStages(page, { startBrief: false });
-  await expect(resumed).toHaveAttribute('data-step-view', 'brief');
-  await expect(resumed.getByTestId('stage-brief')).toBeVisible();
-  const resumedBegin = resumed.getByTestId('begin-stage-button');
-  await expect(resumedBegin).toHaveCount(0);
-  await resumedBegin.waitFor({ state: 'visible', timeout: 4000 });
-  expect(Date.now() - reloadOpenAt).toBeGreaterThanOrEqual(1200);
-  await resumedBegin.click();
   await expect(resumed).toHaveAttribute('data-step-view', 'evidence');
+  await expect(resumed.getByTestId('stage-brief')).toHaveCount(0);
   await expect(resumed.locator('[data-testid^="evidence-"]')).toHaveCount(1);
   await expect(resumed.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
   await expect(resumed.getByRole('heading', { name: 'Отметка по условиям места' })).toBeVisible();
+  await expect(resumed.getByTestId('photo-saved-card')).toBeVisible();
 
   const expectedBytes = [...await readFile(syntheticPhoto)];
   const restoredPhoto = await loadSnapshotInPage(page);
@@ -92,12 +86,12 @@ test('runs Q0 with optional fields skipped, restores an evidence step and photo 
   await completeEnvironmentChecklist(resumed);
   await answerTheoryCorrectly(resumed, 'В тихом доступном месте отдельно от еды и воды');
   await expect(resumed).toHaveAttribute('data-step-view', 'check');
-  await resumed.getByRole('button', { name: 'Проверить шаг' }).click();
+  await resumed.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(resumed).toHaveAttribute('data-step-view', 'result');
-  await expect(resumed.getByRole('heading', { name: 'Шаг пройден' })).toBeVisible();
+  await expect(resumed.getByRole('heading', { name: 'Этап пройден' })).toBeVisible();
   await expect(resumed).toContainText('Уютный уголок');
   const nextStageAt = Date.now();
-  await resumed.getByRole('button', { name: /Следующий шаг/ }).click();
+  await resumed.getByRole('button', { name: /Следующий этап/ }).click();
   await expect(resumed).toHaveAttribute('data-step-view', 'brief');
   await expect(resumed.getByTestId('stage-brief')).toBeVisible();
   await expect(resumed.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
@@ -125,7 +119,7 @@ test('stops safely without a photo, keeps the declined review across reload, and
   await expect(page.getByTestId('step-modal')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Маршрут остановлен' })).toBeVisible();
   await expect(page.getByText(/Не ждите фото, таймер или итоговое ревью/)).toBeVisible();
-  await expect(page.getByText(/Остановлено на шаге 1 «Уютный уголок»/)).toBeVisible();
+  await expect(page.getByText(/Остановлено на этапе 1 «Уютный уголок»/)).toBeVisible();
 
   await waitForStoredSession(page);
   await expect.poll(async () => {
@@ -180,7 +174,7 @@ test('restores an observation wait after reload and keeps early checking from be
   await page.reload();
   await expect(page.getByTestId('quest-map')).toBeVisible();
   await openStages(page);
-  await openCurrentStepFromStages(page);
+  await openCurrentStepFromStages(page, { startBrief: false });
   const modal = page.getByTestId('step-modal');
   await expect(modal).toHaveAttribute('data-step-view', 'observing');
   await expect(modal.getByRole('heading', { name: 'Ожидание' })).toBeVisible();
@@ -195,7 +189,7 @@ test('restores an observation wait after reload and keeps early checking from be
   await page.reload();
   await expect(page.getByTestId('quest-map')).toBeVisible();
   await openStages(page);
-  await openCurrentStepFromStages(page);
+  await openCurrentStepFromStages(page, { startBrief: false });
   await expect(page.getByTestId('step-modal')).toHaveAttribute('data-step-view', 'observing');
   await expect(page.getByTestId('step-modal').getByRole('heading', { name: 'Ожидание' })).toBeVisible();
 });
@@ -214,12 +208,12 @@ test('completes the full educational route through single step screens, handles 
   await completeEnvironmentChecklist(modal);
   await answerTheoryCorrectly(modal, 'В тихом доступном месте отдельно от еды и воды');
   await expect(modal).toHaveAttribute('data-step-view', 'check');
-  await expect(modal.getByRole('heading', { name: 'Проверка шага' })).toBeVisible();
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
+  await expect(modal.getByRole('heading', { name: 'Проверка этапа' })).toBeVisible();
+  await modal.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
-  await expect(modal.getByRole('heading', { name: 'Шаг пройден' })).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Этап пройден' })).toBeVisible();
   await expect(modal).toContainText('Уютный уголок');
-  await modal.getByRole('button', { name: /Следующий шаг/ }).click();
+  await modal.getByRole('button', { name: /Следующий этап/ }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
   await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
   await beginStageBrief(modal);
@@ -238,10 +232,10 @@ test('completes the full educational route through single step screens, handles 
   }
   await answerTheoryCorrectly(modal, 'Оставить привычный или подмешивать новый постепенно');
   await expect(modal).toHaveAttribute('data-step-view', 'check');
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
+  await modal.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
   await expect(modal).toContainText('Подходящий лоток');
-  await modal.getByRole('button', { name: /Следующий шаг/ }).click();
+  await modal.getByRole('button', { name: /Следующий этап/ }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
   await expect(modal.getByRole('heading', { name: 'Первое знакомство' })).toBeVisible();
   await beginStageBrief(modal);
@@ -256,24 +250,25 @@ test('completes the full educational route through single step screens, handles 
   await modal.getByRole('button', { name: 'Пока неизвестно' }).click();
   await answerTheoryCorrectly(modal, 'Оставить лоток в тихом месте и дать время, без принуждения');
   await expect(modal).toHaveAttribute('data-step-view', 'check');
-  await expect(modal.getByRole('heading', { name: 'Шаг пройден' })).toHaveCount(0);
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
-  await expect(modal).toHaveAttribute('data-step-view', 'awaiting_evidence');
-  await expect(modal.getByRole('heading', { name: 'Не хватает свидетельств' })).toBeVisible();
-  await expect(modal.getByText('Подтвердите отмеченные «неизвестно».')).toBeVisible();
-  await modal.getByRole('button', { name: 'Добавить свидетельства' }).click();
+  await expect(modal.getByRole('heading', { name: 'Проверка этапа' })).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Этап пройден' })).toHaveCount(0);
+  await expect(modal.getByText('Есть неизвестные свидетельства.')).toBeVisible();
+  await expect(modal.locator('.step-footer .primary-button')).toHaveText('Уточнить: Наблюдение или самоотчёт');
+  await modal.getByRole('button', { name: 'Уточнить: Наблюдение или самоотчёт' }).click();
+  await expect(modal).toHaveAttribute('data-step-view', 'evidence');
   await expect(modal.locator('[data-testid="evidence-observations"]')).toBeVisible();
+  await expect(modal.getByTestId('step-comment')).toContainText('Уточните это свидетельство текстом');
   await expect(modal.getByRole('button', { name: 'Пока неизвестно' })).toHaveCount(0);
   await modal.locator('textarea').fill('Учебное наблюдение после уточнения');
   await modal.getByRole('button', { name: 'Сохранить и далее' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'check');
-  await expect(modal.getByRole('heading', { name: 'Проверка шага' })).toBeVisible();
-  await expect(modal.getByRole('heading', { name: 'Шаг пройден' })).toHaveCount(0);
+  await expect(modal.getByRole('heading', { name: 'Проверка этапа' })).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Этап пройден' })).toHaveCount(0);
   await expect(modal.locator('[data-testid^="evidence-"]')).toHaveCount(0);
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
+  await modal.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
   await expect(modal).toContainText('Первое знакомство');
-  await modal.getByRole('button', { name: /Следующий шаг/ }).click();
+  await modal.getByRole('button', { name: /Следующий этап/ }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
   await expect(modal.getByRole('heading', { name: 'Закрепление' })).toBeVisible();
   await beginStageBrief(modal);
@@ -289,9 +284,9 @@ test('completes the full educational route through single step screens, handles 
   await modal.getByRole('button', { name: 'Сохранить и далее' }).click();
   await answerTheoryCorrectly(modal, 'Убирать твёрдые отходы и загрязнённые комки минимум раз в день, регулярно мыть лоток');
   await expect(modal).toHaveAttribute('data-step-view', 'check');
-  await modal.getByRole('button', { name: 'Проверить шаг' }).click();
+  await modal.getByRole('button', { name: 'Проверить этап' }).click();
   await expect(modal).toHaveAttribute('data-step-view', 'result');
-  await expect(modal.getByRole('heading', { name: 'Шаг пройден' })).toBeVisible();
+  await expect(modal.getByRole('heading', { name: 'Этап пройден' })).toBeVisible();
   await expect(modal.getByRole('button', { name: /К итогу/ })).toBeVisible();
   await modal.getByRole('button', { name: /К итогу/ }).click();
 
@@ -619,6 +614,12 @@ test('shows the educational example without external requests or silent fallback
   await review.getByRole('button', { name: 'Посмотреть учебный пример' }).click();
   const report = review.getByTestId('educational-review-report');
   await expect(report).toBeVisible();
+  await expect(report).toBeFocused();
+  await expect.poll(async () => report.evaluate((element) => {
+    const scroller = element.closest('.step-scroll');
+    if (!scroller) return 999;
+    return Math.round(element.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+  })).toBeLessThan(80);
   await expect(report).toContainText('Учебный пример, ИИ не вызывался');
   await expect(report).toContainText('не относится к вашему маршруту, профилю или фотографиям');
   await expect(report.getByRole('heading', { name: 'Сильные стороны' })).toBeVisible();
@@ -919,7 +920,7 @@ test('real AI review sends consent payload, shows pending then three report sect
   await expect(report).toContainText('В наборе нет сведений об уровне шума.');
   await expect(report).toContainText('На фото зона лотка отделена от мисок еды и воды.');
   await expect(report).toContainText('Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?');
-  await expect(report).toContainText('Модель: GigaChat-4-708B-A41B:1.2.17.11 · 1.2 с');
+  await expect(report).toContainText('Модель: GigaChat-4-708B-A41B:1.2.17.11 · 1,2 с');
   await expect(report).toContainText('Отчёт не меняет маршрут и навык и не является диагнозом или лечением.');
   const actualCost = report.getByTestId('review-actual-cost');
   await expect(actualCost).toBeVisible();

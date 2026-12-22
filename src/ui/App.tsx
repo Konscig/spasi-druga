@@ -77,7 +77,6 @@ type StepView =
   | { kind: 'evidence'; evidenceKind: keyof typeof evidenceLabels; position: number; total: number; revisitingUnknown: boolean }
   | { kind: 'observing' }
   | { kind: 'check'; ready: boolean }
-  | { kind: 'awaiting_evidence'; hasMissingKnown: boolean }
   | { kind: 'awaiting_policy' };
 type HomeScreen = 'quests' | 'stages' | 'outcome';
 type QuestNodeKind = 'q0' | 'main' | 'future';
@@ -124,7 +123,7 @@ const evidenceLabels = {
   tray_photo: 'Фото лотка',
   measurements: 'Размеры текстом',
   equipment_answers: 'Сведения о лотке и наполнителе',
-  use_mark: 'Отметка о показе расположения',
+  use_mark: 'Показывали котику лоток?',
   observations: 'Наблюдение или самоотчёт',
   care_photo: 'Фото чистого лотка',
   knowledge_check: 'Проверь себя',
@@ -173,8 +172,16 @@ function friendlyTime(value: number): string {
 
 function formatLatency(milliseconds: number): string {
   return milliseconds >= 1000
-    ? `${(milliseconds / 1000).toFixed(1)} с`
+    ? `${(milliseconds / 1000).toFixed(1).replace('.', ',')} с`
     : `${Math.round(milliseconds)} мс`;
+}
+
+function pluralize(count: number, one: string, few: string, many: string): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} ${few}`;
+  return `${count} ${many}`;
 }
 
 function formatPhotoSize(bytes: number): string {
@@ -182,6 +189,14 @@ function formatPhotoSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
   }
   return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+}
+
+function hasCurrentStageProgress(state: QuestEngineState): boolean {
+  if (state.routeStatus !== 'active' || !state.currentStageId) return false;
+  return state.actionRecorded
+    || state.evidenceKinds.length > 0
+    || state.unknownEvidenceKinds.length > 0
+    || (state.completedAttempts[state.currentStageId] ?? 0) > 0;
 }
 
 function hasQuestStageProgress(state: QuestEngineState | null): boolean {
@@ -320,7 +335,7 @@ export function App() {
   const [evidenceRevisit, setEvidenceRevisit] = useState(false);
   const [q0Open, setQ0Open] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
-  const [storyOrigin, setStoryOrigin] = useState<'root' | 'stages'>('root');
+  const [storyOrigin, setStoryOrigin] = useState<'root' | 'stages' | 'start'>('root');
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewPane, setReviewPane] = useState<'home' | 'consent' | 'pending' | 'realSuccess' | 'realError'>('home');
   const [reviewHealth, setReviewHealth] = useState<ReviewHealthState>({ status: 'checking' });
@@ -361,6 +376,8 @@ export function App() {
   const reviewInFlightRef = useRef(false);
   const reviewRequestSeqRef = useRef(0);
   const reviewAbortRef = useRef<AbortController | null>(null);
+  const skipNextBriefRef = useRef(false);
+  const educationalReportRef = useRef<HTMLElement | null>(null);
   const reducedMotion = usePrefersReducedMotion();
   stopConfirmOpenRef.current = stopConfirmOpen;
   const stateRef = useRef<QuestEngineState | null>(null);
@@ -383,6 +400,18 @@ export function App() {
     setTheoryFeedback(null);
     setTheorySelections({});
     setChecklistSelections({});
+  }
+
+  function openMapTabFromTabs() {
+    setActiveTab('home');
+    setHomeScreen('quests');
+    setReviewOpen(false);
+    setQ0Open(false);
+    setStoryOpen(false);
+    setStepModalOpen(false);
+    setStepResult(null);
+    const screen = document.getElementById('screen-scroll');
+    if (screen) screen.scrollTop = 0;
   }
 
   function leaveDemo() {
@@ -448,6 +477,7 @@ export function App() {
 
   function closeStory() {
     const origin = storyOrigin;
+    markQuestStorySeen(quest.questId);
     setStoryOpen(false);
     if (origin === 'root') {
       setHomeScreen('quests');
@@ -457,16 +487,26 @@ export function App() {
     } else {
       setHomeScreen('stages');
       window.setTimeout(() => {
-        document.getElementById('stages-history-button')?.focus();
+        const target = origin === 'start'
+          ? document.getElementById('stage-open-step') ?? document.getElementById('stages-q0-button')
+          : document.getElementById('stages-history-button');
+        target?.focus();
       }, 0);
     }
   }
 
   function continueQuestStory() {
+    const origin = storyOrigin;
     markQuestStorySeen(quest.questId);
-    focusStagesOnOpenRef.current = true;
     setStoryOpen(false);
     setHomeScreen('stages');
+    if (origin === 'start') {
+      resetStageLocalUi();
+      setStepModalOpen(true);
+      returnFocusIdRef.current = 'stage-open-step';
+      return;
+    }
+    focusStagesOnOpenRef.current = true;
   }
 
   function openJournalFromResult() {
@@ -565,6 +605,8 @@ export function App() {
   }
 
   function openStepModal(returnFocusId = 'stage-open-step') {
+    const skipBrief = skipNextBriefRef.current;
+    skipNextBriefRef.current = false;
     returnFocusIdRef.current = returnFocusId;
     setActiveTab('home');
     setHomeScreen('stages');
@@ -575,6 +617,7 @@ export function App() {
     setStepResult(null);
     setStopConfirmOpen(false);
     resetStageLocalUi();
+    if (skipBrief) setBriefAcknowledged(true);
     setStepModalOpen(true);
   }
 
@@ -674,6 +717,7 @@ export function App() {
       photosRef.current = snapshot.photos;
       setEngineState(parsed.data);
       setPhotos(snapshot.photos);
+      skipNextBriefRef.current = hasCurrentStageProgress(parsed.data);
       setProfileDraft({
         ownerName: parsed.data.profile.ownerName ?? '',
         petName: parsed.data.profile.petName ?? '',
@@ -701,7 +745,7 @@ export function App() {
   useEffect(() => {
     const screen = document.getElementById('screen-scroll');
     if (screen) screen.scrollTop = 0;
-  }, [activeTab, homeScreen]);
+  }, [activeTab, homeScreen, demoSession]);
 
   function persistSnapshot(state: QuestEngineState, nextPhotos: StoredPhoto[]) {
     const revision = ++writeRevisionRef.current;
@@ -745,10 +789,18 @@ export function App() {
         setEditingApplicability(false);
         setHomeScreen('stages');
         returnFocusIdRef.current = 'stage-open-step';
-        setStepModalOpen(true);
         setStepResult(null);
         setEvidenceRevisit(false);
         resetStageLocalUi();
+        setReviewOpen(false);
+        if (hasSeenQuestStory(quest.questId)) {
+          setStoryOpen(false);
+          setStepModalOpen(true);
+        } else {
+          setStoryOrigin('start');
+          setStepModalOpen(false);
+          setStoryOpen(true);
+        }
       } else if (result.state.routeStatus !== 'active' && result.state.routeStatus !== current.routeStatus) {
         setStepModalOpen(false);
         setStepResult(null);
@@ -758,6 +810,9 @@ export function App() {
         setQ0Open(false);
         setReviewOpen(false);
         setHomeScreen('outcome');
+        window.setTimeout(() => {
+          document.getElementById('open-review-button')?.focus();
+        }, 0);
       }
       persistSnapshot(result.state, nextPhotos);
     }
@@ -805,6 +860,10 @@ export function App() {
       setEditingApplicability(false);
       setStorageStatus('ready');
       setStorageMessage('Локальные данные удалены.');
+      window.setTimeout(() => {
+        const screen = document.getElementById('screen-scroll');
+        if (screen) screen.scrollTop = 0;
+      }, 0);
       setActionMessage('');
       setLoadBlocked(false);
       setResetting(false);
@@ -1086,7 +1145,7 @@ export function App() {
   const currentStage = engineState?.currentStageId
     ? quest.stages.find((stage) => stage.id === engineState.currentStageId)
     : undefined;
-  const profileName = engineState?.profile.petName || engineState?.profile.ownerName || 'мой профиль';
+  const profileName = engineState?.profile.petName || engineState?.profile.ownerName || 'Профиль';
   const journalEntries = engineState ? buildProgressJournal(engineState, photos, quest) : [];
   const albumEntries: JournalAlbumEntry[] = journalEntries.map((entry) => {
     const url = entry.photo ? photoUrls[entry.photo.id] : undefined;
@@ -1160,11 +1219,17 @@ export function App() {
   const pendingKinds = candidateKinds.filter((kind) => !knownEvidenceKinds.includes(kind) && !unknownEvidenceKinds.includes(kind));
   const missingKnownKinds = candidateKinds.filter((kind) => !knownEvidenceKinds.includes(kind));
   const unknownCandidateKinds = candidateKinds.filter((kind) => unknownEvidenceKinds.includes(kind));
-  const missingRequiredLabels = missingKnownKinds.map((kind) => evidenceLabels[kind]);
   const revisitKind = evidenceRevisit && missingKnownKinds.length > 0 ? missingKnownKinds[0] : null;
   const currentStageSavedPhoto = currentStage
     ? [...photos].reverse().find((photo) => photo.stageId === currentStage.id)
     : undefined;
+  const savedPhotoKind = currentStageSavedPhoto?.evidenceKind as keyof typeof evidenceLabels | undefined;
+  const savedPhotoNextPosition = savedPhotoKind && candidateKinds.includes(savedPhotoKind)
+    ? candidateKinds.indexOf(savedPhotoKind) + 2
+    : -1;
+  const theoryExplanationText = currentStage
+    ? currentStage.theory.explanation.replace(/\s*Источники:[\s\S]*$/u, '')
+    : '';
   const reviewComposition = engineState ? summarizeRealReviewComposition(engineState, photos) : null;
   const resolvedReviewPricing = reviewHealth.status === 'available'
     ? reviewHealth.pricing ?? resolveModelPricing({}, reviewHealth.model)
@@ -1203,9 +1268,7 @@ export function App() {
         revisitingUnknown: true,
       };
     } else if (engineState.stageStatus === 'awaiting_evidence') {
-      stepView = missingKnownKinds.length > 0
-        ? { kind: 'awaiting_evidence', hasMissingKnown: true }
-        : { kind: 'check', ready: false };
+      stepView = { kind: 'check', ready: false };
     } else if (engineState.stageStatus === 'ready_to_check') {
       stepView = { kind: 'check', ready: true };
     } else if (
@@ -1302,7 +1365,7 @@ export function App() {
       ? 'Пройден'
       : engineState?.routeStatus === 'stopped'
         ? 'Остановлен'
-        : 'Доступен';
+        : 'После знакомства';
   const mainBreathing = engineState?.routeStatus === 'not_started' || engineState?.routeStatus === 'active';
 
   const stageNodes: MapNode[] = quest.stages.map((stage, index): MapNode => {
@@ -1376,8 +1439,10 @@ export function App() {
     if (!stepOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (stopConfirmOpenRef.current) setStopConfirmOpen(false);
-        else closeStepModal();
+        if (stopConfirmOpenRef.current) {
+          setStopConfirmOpen(false);
+          window.setTimeout(() => document.querySelector<HTMLElement>('.step-stop-button')?.focus(), 0);
+        } else closeStepModal();
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -1391,9 +1456,56 @@ export function App() {
   }, [stepOpen, stepViewKey]);
 
   useEffect(() => {
+    if (!educationalReview || reviewPane !== 'home') return;
+    const timer = window.setTimeout(() => {
+      const report = educationalReportRef.current;
+      const scroller = report?.closest('.step-scroll');
+      if (report && scroller instanceof HTMLElement) {
+        const reportRect = report.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        scroller.scrollTop += reportRect.top - scrollerRect.top - 12;
+        report.focus({ preventScroll: true });
+      }
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [educationalReview, reviewPane]);
+
+  useEffect(() => {
     if (!stopConfirmOpen) return;
-    const focusId = window.setTimeout(() => stopConfirmDialogRef.current?.focus(), 0);
-    return () => window.clearTimeout(focusId);
+    const dialog = stopConfirmDialogRef.current;
+    const inertTargets = [
+      document.querySelector<HTMLElement>('.step-screen > .step-toolbar'),
+      document.querySelector<HTMLElement>('.step-screen > .step-body'),
+    ].filter((element): element is HTMLElement => element !== null);
+    inertTargets.forEach((element) => { element.inert = true; });
+    const focusFirst = window.setTimeout(() => dialog?.focus(), 0);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled)'));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || active === dialog || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(focusFirst);
+      document.removeEventListener('keydown', onKeyDown);
+      inertTargets.forEach((element) => { element.inert = false; });
+    };
   }, [stopConfirmOpen]);
 
   useEffect(() => {
@@ -1442,6 +1554,12 @@ export function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewOpen]);
+
+  useEffect(() => {
+    if (!reviewOpen) return;
+    const scroll = document.querySelector('.review-screen .step-scroll');
+    if (scroll instanceof HTMLElement) scroll.scrollTop = 0;
+  }, [reviewPane, reviewOpen]);
 
   useEffect(() => {
     if (!stagesVisible) return;
@@ -1614,7 +1732,7 @@ export function App() {
                   <BackIcon />
                   <span>Назад</span>
                 </button>
-                <span className="step-meta">Шаг {currentStageNumber} из 4</span>
+                <span className="step-meta">Этап {currentStageNumber} из 4</span>
                 {stopConfirmOpen ? (
                   <span className="step-toolbar-spacer" aria-hidden="true" />
                 ) : (
@@ -1652,9 +1770,9 @@ export function App() {
                       {errorNotice}
                       {actionNotice}
                       <span className="result-badge" aria-hidden="true"><CheckIcon /></span>
-                      <h1 id="active-task-title">Шаг пройден</h1>
+                      <h1 id="active-task-title">Этап пройден</h1>
                       <p className="step-lead">{stepResult.stageTitle}</p>
-                      <p className="result-note">Глава пройдена — этот момент уже в дневнике.</p>
+                      <p className="result-note">Запись добавлена в дневник.</p>
                       <button className="text-button result-diary-link" type="button" onClick={openJournalFromResult}>Открыть дневник</button>
                     </div>
                   ) : stepView.kind === 'brief' && currentStage ? (
@@ -1664,15 +1782,15 @@ export function App() {
                       {errorNotice}
                       {actionNotice}
                       <span className="result-badge result-badge-stopped" aria-hidden="true">!</span>
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
+                      <p className="eyebrow">Этап {currentStageNumber} из 4 · проверка</p>
                       <h1 id="active-task-title">Нужно уточнить</h1>
-                      <p className="step-lead">Попробуйте пройти шаг ещё раз.</p>
+                      <p className="step-lead">Попробуйте пройти этап ещё раз.</p>
                     </div>
                   ) : stepView.kind === 'action' && currentStage ? (
                     <div className="step-content">
                       {errorNotice}
                       {actionNotice}
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · учебный черновик</p>
+                      <p className="eyebrow">Учебный черновик</p>
                       <h1 id="active-task-title">{currentStage.title}</h1>
                       <p className="step-lead">{currentStage.draftContent.instruction}</p>
                       <StepNoteCard key={`${currentStage.id}:action`} stepId={currentStage.id} />
@@ -1681,9 +1799,9 @@ export function App() {
                     <div className="step-content">
                       {errorNotice}
                       {actionNotice}
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · свидетельство {stepView.position} из {stepView.total}</p>
+                      <p className="eyebrow">Свидетельство {stepView.position} из {stepView.total}</p>
                       <h1 id="active-task-title">{evidenceLabels[stepView.evidenceKind]}</h1>
-                      {currentStageSavedPhoto && !photoKinds.has(stepView.evidenceKind) && (
+                      {currentStageSavedPhoto && stepView.position === savedPhotoNextPosition && !stepView.revisitingUnknown && (
                         <div className="photo-saved-card" role="status" data-testid="photo-saved-card">
                           {photoUrls[currentStageSavedPhoto.id] && (
                             <img
@@ -1695,13 +1813,13 @@ export function App() {
                           <div className="photo-saved-info">
                             <p className="photo-saved-title">
                               {stepView.evidenceKind === 'environment_checklist'
-                                ? 'Фото места сохранено — осталось отметить условия.'
-                                : 'Фото сохранено.'}
+                                ? 'Фото сохранено — отметьте условия'
+                                : 'Фото сохранено'}
                             </p>
                             <p className="photo-saved-file">
                               {currentStageSavedPhoto.fileName} · {formatPhotoSize(currentStageSavedPhoto.blob.size)}
                             </p>
-                            <p className="photo-saved-detail">GigaChat рассмотрит его в финальном ревью после вашего согласия.</p>
+                            <p className="photo-saved-detail">GigaChat рассмотрит в ревью после согласия.</p>
                           </div>
                         </div>
                       )}
@@ -1733,7 +1851,7 @@ export function App() {
                               data-testid="theory-feedback"
                             >
                               <strong>{currentTheoryFeedback.correct ? 'Отлично! Верно.' : 'Не совсем — попробуй ещё.'}</strong>
-                              <p>{currentStage.theory.explanation}</p>
+                              <p>{theoryExplanationText}</p>
                               <StageSources stageId={currentStage.id} />
                               <SourcesNote />
                             </div>
@@ -1816,7 +1934,7 @@ export function App() {
                     <div className="step-content step-center">
                       {errorNotice}
                       {actionNotice}
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · ожидание</p>
+                      <p className="eyebrow">Этап {currentStageNumber} из 4 · ожидание</p>
                       <h1 id="active-task-title">Ожидание</h1>
                       <p className="step-lead">Проверьте в {friendlyTime(engineState.waitUntil)}</p>
                     </div>
@@ -1824,41 +1942,28 @@ export function App() {
                     <div className="step-content step-center">
                       {errorNotice}
                       {actionNotice}
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4</p>
+                      <p className="eyebrow">Этап {currentStageNumber} из 4</p>
                       <h1 id="active-task-title">Переход не настроен</h1>
-                      <p className="step-lead">Учебное правило для шага пока не задано.</p>
-                    </div>
-                  ) : stepView.kind === 'awaiting_evidence' && stepView.hasMissingKnown ? (
-                    <div className="step-content step-center">
-                      {errorNotice}
-                      {actionNotice}
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
-                      <h1 id="active-task-title">Не хватает свидетельств</h1>
-                      <p className="step-lead">Подтвердите отмеченные «неизвестно».</p>
-                      {missingRequiredLabels.length > 0 && (
-                        <p className="field-hint">Не хватает: {missingRequiredLabels.join(', ')}.</p>
-                      )}
+                      <p className="step-lead">Учебное правило для этапа пока не задано.</p>
                     </div>
                   ) : (
                     <div className="step-content step-center">
                       {errorNotice}
                       {actionNotice}
-                      <p className="eyebrow">Шаг {currentStageNumber} из 4 · проверка</p>
-                      <h1 id="active-task-title">Проверка шага</h1>
-                      {stepView.kind === 'check' && unknownCandidateKinds.length > 0 ? (
+                      <p className="eyebrow">Этап {currentStageNumber} из 4 · проверка</p>
+                      <h1 id="active-task-title">Проверка этапа</h1>
+                      {stepView.kind === 'check' && missingKnownKinds.length > 0 ? (
                         <>
-                          <p className="step-lead">Есть неизвестные свидетельства.</p>
+                          <p className="step-lead">
+                            {unknownCandidateKinds.length > 0 ? 'Есть неизвестные свидетельства.' : 'Не хватает свидетельств.'}
+                          </p>
                           <p className="field-hint">
-                            Не хватает: {unknownCandidateKinds.map((kind) => evidenceLabels[kind]).join(', ')}. Уточните эти свидетельства или остановите маршрут.
+                            Не хватает: {missingKnownKinds.map((kind) => evidenceLabels[kind]).join(', ')}.{' '}
+                            {unknownCandidateKinds.length > 0 ? 'Уточните их' : 'Добавьте данные'} или остановите маршрут.
                           </p>
                         </>
-                      ) : stepView.kind === 'check' && missingRequiredLabels.length > 0 ? (
-                        <>
-                          <p className="step-lead">Не хватает свидетельств: {missingRequiredLabels.join(', ')}.</p>
-                          <p className="field-hint">Добавьте данные или остановите маршрут.</p>
-                        </>
                       ) : (
-                        <p className="step-lead">Шаг заполнен. Проверьте его и завершите.</p>
+                        <p className="step-lead">Этап заполнен. Проверьте его и завершите.</p>
                       )}
                       {stepView.kind === 'check' && stageEvidenceSummary.length > 0 && (
                         <ul className="step-summary-list" data-testid="step-evidence-summary" aria-label="Зафиксированные свидетельства">
@@ -1900,7 +2005,7 @@ export function App() {
                         className="primary-button full-button"
                         type="button"
                         onClick={() => { setStepResult(null); setEvidenceRevisit(false); resetStageLocalUi(); }}
-                      >Следующий шаг <span aria-hidden="true">→</span></button>
+                      >Следующий этап <span aria-hidden="true">→</span></button>
                     ) : (
                       <button
                         className="primary-button full-button"
@@ -2012,13 +2117,13 @@ export function App() {
                     >Проверить ожидание</button>
                   ) : stepView.kind === 'awaiting_policy' ? (
                     <button className="primary-button full-button" type="button" onClick={closeStepModal}>К карте</button>
-                  ) : stepView.kind === 'awaiting_evidence' && stepView.hasMissingKnown && currentStage ? (
+                  ) : stepView.kind === 'check' && !stepView.ready && missingKnownKinds.length > 0 && currentStage ? (
                     <button
                       className="primary-button full-button"
                       type="button"
                       disabled={!canInteract}
                       onClick={() => setEvidenceRevisit(true)}
-                    >Добавить свидетельства</button>
+                    >{unknownCandidateKinds.length > 0 ? 'Уточнить: ' : 'Добавить: '}{evidenceLabels[missingKnownKinds[0]]}</button>
                   ) : currentStage ? (
                     <button
                       className="primary-button full-button"
@@ -2029,7 +2134,7 @@ export function App() {
                           ? finishStageAssessment(currentStage.id)
                           : checkStage(currentStage.id)
                       )}
-                    >{stepView.kind === 'check' && stepView.ready ? 'Продолжить' : 'Проверить шаг'}</button>
+                    >{stepView.kind === 'check' && stepView.ready ? 'Продолжить' : 'Проверить этап'}</button>
                   ) : null}
                   <button
                     className="danger-button step-help-button full-button"
@@ -2066,7 +2171,7 @@ export function App() {
                           setStopConfirmOpen(false);
                           window.setTimeout(() => document.querySelector<HTMLElement>('.step-stop-button')?.focus(), 0);
                         }}
-                      >Продолжить шаг</button>
+                      >Продолжить этап</button>
                     </div>
                   </div>
                 </div>
@@ -2174,7 +2279,10 @@ export function App() {
                         <>
                           <p className="eyebrow">Q0 · безопасность</p>
                           <h1 id="q0-title">Перед началом</h1>
-                          <StepNoteCard stepId="Q0" />
+                          <StepNoteCard
+                            stepId="Q0"
+                            note="Если сомневаетесь, выберите «Есть причина или я сомневаюсь» и подтвердите ответ — маршрут остановится, и появится памятка."
+                          />
                           <fieldset className="choice-group">
                             <legend>Нет ли сейчас причины срочно обратиться за помощью?</legend>
                             <p className="field-hint">Если сомневаетесь, остановитесь и свяжитесь с ветеринарной клиникой.</p>
@@ -2200,7 +2308,7 @@ export function App() {
                 <footer className="step-footer">
                   {q0Interactive && q0Step === 'safety' && (safetyDraft === 'unknown' || (safetyDraft === null && safetyChoiceAttempted)) && (
                     <p className="notice notice-warn q0-safety-warning" role="status">
-                      Выберите вариант или остановите маршрут: при неизвестности мы не начинаем задание. Если сомневаетесь — обратитесь в ветеринарную клинику.
+                      Выберите «Есть причина или я сомневаюсь» и нажмите «Подтвердить ответ», чтобы остановить маршрут и получить памятку, или «Сейчас нет такой причины», чтобы продолжить. При сомнениях обратитесь в ветеринарную клинику.
                     </p>
                   )}
                   {!q0Interactive ? (
@@ -2234,7 +2342,7 @@ export function App() {
                 <button
                   className="back-button"
                   type="button"
-                  aria-label={storyOrigin === 'stages' ? 'Назад к этапам' : 'Назад к карте пути'}
+                  aria-label={storyOrigin === 'root' ? 'Назад к карте пути' : 'Назад к этапам'}
                   onClick={closeStory}
                 >
                   <BackIcon />
@@ -2339,12 +2447,12 @@ export function App() {
                           );
                           const detail = locked ? (
                             <span className="map-node-detail">
-                              <strong>Шаг {node.number}</strong>
+                              <strong>Этап {node.number}</strong>
                               <em className="map-node-status map-node-status-locked">{node.statusLabel}</em>
                             </span>
                           ) : (
                             <span className="map-node-detail">
-                              <span className="map-node-kicker">Шаг {node.number}</span>
+                              <span className="map-node-kicker">Этап {node.number}</span>
                               <strong>{node.title}</strong>
                               <em className={`map-node-status map-node-status-${node.state}`}>{node.statusLabel}</em>
                             </span>
@@ -2508,7 +2616,7 @@ export function App() {
                             <div className="button-row">
                               {/* EDUCATIONAL AI PLACEHOLDER: opens a static synthetic example; it never calls a model. */}
                               <button
-                                className="primary-button"
+                                className={reviewHealth.status === 'available' ? 'outline-button' : 'primary-button'}
                                 type="button"
                                 disabled={!canInteract || engineState.reviewStatus === 'pending' || Boolean(educationalReview)}
                                 onClick={showEducationalReview}
@@ -2537,6 +2645,8 @@ export function App() {
                           {educationalReview && (
                             <>
                             <motion.article
+                              ref={educationalReportRef}
+                              tabIndex={-1}
                               className="review-report"
                               data-testid="educational-review-report"
                               initial={reducedMotion ? false : { opacity: 0, y: 10 }}
@@ -2583,7 +2693,7 @@ export function App() {
                           {reviewComposition && (
                             <p className="consent-summary" data-testid="consent-summary">
                               <strong>Будут отправлены:</strong> {reviewComposition.photoNames.length} фото
-                              {reviewComposition.photoNames.length > 0 ? ` (${reviewComposition.photoNames.join(', ')})` : ''}, {reviewComposition.evidenceCount} свидетельств.
+                              {reviewComposition.photoNames.length > 0 ? ` (${reviewComposition.photoNames.join(', ')})` : ''}, {pluralize(reviewComposition.evidenceCount, 'свидетельство', 'свидетельства', 'свидетельств')}.
                             </p>
                           )}
                           {reviewComposition && reviewComposition.excludedPhotoNames.length > 0 && (
@@ -2591,6 +2701,24 @@ export function App() {
                               Не попадут в отправку: {reviewComposition.excludedPhotoNames.join(', ')} — файл больше 2 МБ или формат не JPEG, PNG, WebP.
                             </p>
                           )}
+                          <div className="consent-details">
+                            <div className="consent-block">
+                              <p className="section-label">Что уйдёт</p>
+                              <ul className="consent-list">
+                                <li>Версия сценария и статус маршрута.</li>
+                                <li>Критерии оценки и записи-свидетельства.</li>
+                                <li>Фото — до 4; на устройстве сжимаем до 768 px по длинной стороне (≈200 КБ), EXIF вырезается; сервер принимает JPEG/PNG/WebP до 2 МБ.</li>
+                              </ul>
+                            </div>
+                            <div className="consent-block">
+                              <p className="section-label">Что не уйдёт</p>
+                              <ul className="consent-list">
+                                <li>Имя и кличка, профиль.</li>
+                                <li>Полный дневник и события движка.</li>
+                                <li>Почта и пароль.</li>
+                              </ul>
+                            </div>
+                          </div>
                           {reviewComposition && (
                             <ReviewCostNotice
                               photoCount={reviewComposition.photoNames.length}
@@ -2598,22 +2726,6 @@ export function App() {
                               model={reviewHealth.status === 'available' ? reviewHealth.model : null}
                             />
                           )}
-                          <div className="consent-block">
-                            <p className="section-label">Что уйдёт</p>
-                            <ul className="consent-list">
-                              <li>Версия сценария и статус маршрута.</li>
-                              <li>Критерии оценки и записи-свидетельства.</li>
-                              <li>Фото — до 4; на устройстве сжимаем до 768 px по длинной стороне (≈200 КБ), EXIF вырезается; сервер принимает JPEG/PNG/WebP до 2 МБ.</li>
-                            </ul>
-                          </div>
-                          <div className="consent-block">
-                            <p className="section-label">Что не уйдёт</p>
-                            <ul className="consent-list">
-                              <li>Имя и кличка, профиль.</li>
-                              <li>Полный дневник и события движка.</li>
-                              <li>Почта и пароль.</li>
-                            </ul>
-                          </div>
                           <p className="field-hint">Отправка только после нажатия кнопки. Прогресс и дневник не изменятся.</p>
                         </>
                       )}
@@ -2633,7 +2745,7 @@ export function App() {
                           <p className="eyebrow">Реальное ИИ-ревью</p>
                           <h1 id="review-title">Не удалось получить ревью</h1>
                           <p className="step-lead">{realReviewError?.message ?? humanReviewErrorMessage('internal_error')}</p>
-                          <p className="field-hint">Это не связано с вашими ответами; прогресс и дневник сохранены.</p>
+                          <p className="field-hint">Это не связано с вашими ответами.</p>
                           <p className="field-hint">Прогресс и дневник сохранены. Учебный пример не подставляется автоматически.</p>
                           <p className="field-hint">Попытка отправки уже была выполнена. «Не повторять» закроет экран ревью без нового запроса.</p>
                         </>
@@ -2645,7 +2757,7 @@ export function App() {
                           <h1 id="review-title">Разбор готов</h1>
                           <article className="review-report" data-testid="real-review-report">
                             <div className="review-report-heading">
-                              <p className="field-hint">Модель: {applicableRealReview.provenance.model} · {formatLatency(applicableRealReview.provenance.latencyMs)}</p>
+                              <p className="field-hint">Модель: {applicableRealReview.provenance.model} · <span className="nowrap">{formatLatency(applicableRealReview.provenance.latencyMs)}</span></p>
                               <span className="status-pill status-pill-available">GigaChat</span>
                             </div>
                             <ReviewActualCost
@@ -2700,12 +2812,6 @@ export function App() {
                   <footer className="step-footer">
                     <button className="primary-button full-button" type="button" disabled={!canInteract} onClick={() => { void startRealReview(); }}>Повторить</button>
                     <button className="outline-button full-button" type="button" disabled={!canInteract} onClick={openEducationalFromError}>Открыть учебный пример</button>
-                    <button
-                      className="outline-button full-button"
-                      type="button"
-                      disabled={!canInteract}
-                      onClick={() => { setRealReviewError(null); setReviewPane('home'); }}
-                    >К режимам ревью</button>
                     <button className="text-button full-button" type="button" disabled={!canInteract} onClick={dismissReviewError}>Не повторять</button>
                   </footer>
                 )}
@@ -2730,7 +2836,7 @@ export function App() {
                   <span>спаси друга</span>
                 </a>
                 <div className="profile-actions">
-                  <span className="profile-chip"><span aria-hidden="true">♡</span><span className="profile-chip-name">{profileName}</span></span>
+                  <span className="profile-chip" title={profileName}><span aria-hidden="true">♡</span><span className="profile-chip-name">{profileName}</span></span>
                   <button className="icon-button logout-button" type="button" aria-label="Выйти из демо" title="Выйти из демо" onClick={leaveDemo}>
                     <LogoutIcon />
                   </button>
@@ -2750,6 +2856,12 @@ export function App() {
                   >
                     <p className="eyebrow">Итог маршрута</p>
                     <h1 id="outcome-title">{engineState.routeStatus === 'completed' ? 'Учебный маршрут завершён' : 'Маршрут остановлен'}</h1>
+                    {engineState.routeStatus === 'stopped' && engineState.stopReason === 'risk_reported' && (
+                      <p className="safety-copy">Не ждите фото, таймер или итоговое ревью. При срочной необходимости обратитесь в ветеринарную клинику.</p>
+                    )}
+                    {engineState.routeStatus === 'stopped' && engineState.stopReason !== 'risk_reported' && engineState.stopReason !== 'not_applicable' && (
+                      <p className="safety-copy">Если питомцу плохо — не ждите ревью, обратитесь в ветеринарную клинику.</p>
+                    )}
                     <div className="outcome-grid">
                       <div><span>Маршрут</span><strong>{engineState.routeStatus === 'completed' ? 'Завершён' : 'Остановлен'}</strong></div>
                       <div><span>Навык</span><strong>{skillStatusText[engineState.skillStatus]}</strong></div>
@@ -2760,17 +2872,11 @@ export function App() {
                     )}
                     {stoppedStageId && (
                       <p className="outcome-note">
-                        Остановлено на шаге {stageOrder.indexOf(stoppedStageId) + 1} «{quest.stages.find((stage) => stage.id === stoppedStageId)?.title}».
+                        Остановлено на этапе {stageOrder.indexOf(stoppedStageId) + 1} «{quest.stages.find((stage) => stage.id === stoppedStageId)?.title}».
                       </p>
                     )}
-                    {engineState.routeStatus === 'stopped' && !stoppedStageId && (
+                    {engineState.routeStatus === 'stopped' && !stoppedStageId && engineState.stopReason !== 'not_applicable' && (
                       <p className="outcome-note">Маршрут остановлен до начала заданий.</p>
-                    )}
-                    {engineState.routeStatus === 'stopped' && (
-                      <p className="safety-copy">Если питомцу плохо — не ждите ревью, обратитесь в ветеринарную клинику.</p>
-                    )}
-                    {engineState.stopReason === 'risk_reported' && (
-                      <p className="safety-copy">Не ждите фото, таймер или итоговое ревью. При срочной необходимости обратитесь в ветеринарную клинику.</p>
                     )}
                     {engineState.stopReason === 'not_applicable' && (
                       <p className="outcome-note">По выбранному ответу этот учебный маршрут не подходит. Задание не запускалось.</p>
@@ -2799,6 +2905,9 @@ export function App() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
                   >
+                    {storageStatus === 'ready' && storageMessage && (
+                      <p className="notice" role="status">{storageMessage}</p>
+                    )}
                     <div className="map-head">
                       <p className="eyebrow">Ключевые квесты</p>
                       <h1 id="quest-map-title">Карта пути</h1>
@@ -2838,7 +2947,7 @@ export function App() {
                             <em className={`quest-card-status quest-card-status-${node.state}`}>{node.statusLabel}</em>
                           </motion.span>
                         );
-                        const tileClass = `quest-tile quest-tile-${node.kind} quest-tile-${node.state}${node.breathing ? ' is-breathing' : ''}`;
+                        const tileClass = `quest-tile quest-tile-${node.kind} quest-tile-${node.state}${node.breathing ? ' is-breathing' : ''}${(node.id === 'Q0' && engineState?.routeStatus === 'not_started') || (node.id === 'litter' && engineState?.routeStatus === 'active') ? ' is-primary' : ''}`;
                         if (node.interactive && node.action) {
                           return (
                             <li className={tileClass} key={node.id}>
@@ -2882,7 +2991,7 @@ export function App() {
                   type="button"
                   className={activeTab === 'home' ? 'app-tab is-active' : 'app-tab'}
                   aria-current={activeTab === 'home' ? 'page' : undefined}
-                  onClick={() => setActiveTab('home')}
+                  onClick={openMapTabFromTabs}
                 >
                   <MapTabIcon />
                   <span>Карта</span>

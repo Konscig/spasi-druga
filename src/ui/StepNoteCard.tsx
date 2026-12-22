@@ -4,12 +4,26 @@ type StepNoteCardProps = {
   stepId: StepCopyId;
   evidenceKind?: string;
   revisitingUnknown?: boolean;
+  note?: string;
 };
 
-export function StepNoteCard({ stepId, evidenceKind, revisitingUnknown = false }: StepNoteCardProps) {
-  const text = revisitingUnknown
-    ? 'Уточните это свидетельство текстом/значением. Если точных данных нет — можно остановить маршрут.'
-    : staticHintForComment(stepId, evidenceKind);
+export function StepNoteCard({ stepId, evidenceKind, revisitingUnknown = false, note }: StepNoteCardProps) {
+  let text: string;
+  if (note) {
+    text = note;
+  } else if (revisitingUnknown) {
+    if (evidenceKind && ['location_photo', 'tray_photo', 'care_photo'].includes(evidenceKind)) {
+      text = 'Загрузите фото ещё раз: выберите файл ниже. Если точных данных нет — можно остановить маршрут.';
+    } else if (evidenceKind === 'environment_checklist') {
+      text = 'Отметьте выполненные условия заново и нажмите «Отметить». Если точных данных нет — можно остановить маршрут.';
+    } else if (evidenceKind === 'knowledge_check') {
+      text = 'Выберите верный вариант ответа. Если точных данных нет — можно остановить маршрут.';
+    } else {
+      text = 'Уточните это свидетельство текстом. Если точных данных нет — можно остановить маршрут.';
+    }
+  } else {
+    text = staticHintForComment(stepId, evidenceKind);
+  }
 
   return (
     <aside
