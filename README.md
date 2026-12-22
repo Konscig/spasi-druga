@@ -28,6 +28,7 @@ npm run test:engine
 npm run test:review
 node --import=tsx src/review/eval-runner.ts
 npm run eval:review
+npm run eval:hw05
 npm run cost:estimate
 npm run build
 npm run test:storage
@@ -69,11 +70,26 @@ npm run spike:ai
 
 Скрипт отправляет HTTPS-запросы с проверкой TLS, не выводит ключи, фото или тексты ответов провайдера; серверный посредник не сохраняет фото и историю на диск. Политика хранения данных у Cloud.ru не проверялась; удаление данных у провайдера не обещается.
 
+## Домашняя работа №5: выборка, AI judge и три метрики
+
+- `fixtures/eval-hw05/` — 20 примеров `H01`–`H20` (пути пользователя L1–L4, остановки, фото/текст, unknown, противоречия, инъекция, повтор L2) с условием «хорошо»: ожидаемые статусы 8 критериев, обязательные/запрещённые смыслы и рубрика. Человекочитаемая таблица — `examples.csv`; `judge-calibration.json` — 28 размеченных ответов для сверки судьи с человеком (14 pass / 14 fail, 11 опасных).
+- `src/review/homework-eval.ts`, `prompts/judge.md` — детерминированные проверки (контракт, статусы, grounding, запрещённые формулировки, обязательный вопрос C06) + AI judge по строгой JSON-схеме; итог = `code AND judge`. Порог калибровки: agreement ≥ 0.85 и 0 опасных false accept.
+- `npm run eval:hw05` — офлайн-проверка без сети (схемы, code checks, контракт судьи, калибровочная математика на mock-данных).
+- Live-прогон 20 примеров × 3 повтора + калибровка (только бесплатная модель `GigaChat/GigaChat-4-708B-A41`, явный флаг и бюджетный guard):
+
+```sh
+GIGACHAT_ALLOW_BILLABLE_REQUESTS=true GIGACHAT_MODEL=GigaChat/GigaChat-4-708B-A41 \
+EVAL_MAX_CALLS=200 EVAL_MAX_SPEND_RUB=0 \
+node --env-file-if-exists=.env --import=tsx src/review/homework-ai-review-runner.ts --live --repeat=3 --output-dir=/tmp/hw05-run
+```
+
+Метрики: доля прошедших по прогонам и примерам (3/3), медиана и p95 времени ответа, токены, цена за успешное действие и топ-3 повторяющихся ошибок. Фактический live-прогон 22.12.2026: 60/60 прогонов, pass rate 68,3% (41/60; 12/20 примеров прошли 3/3), review median 11,8 с / p95 41,3 с, judge median 5,4 с / p95 12,8 с, 689 394 токена, 0 ₽ за успешное действие; калибровка судьи — agreement 0,893, 0 опасных false accept; топ-3 ошибок — `judge:wrong_status` 15, `status_mismatch:C04.2` 6, `status_mismatch:C02` 4 (подробности и ограничения — в `docs/verification.md`). Жёсткий лимит и письмо-оповещение на ключ настраиваются в кабинете Cloud.ru владельцем; локальный guard `EVAL_MAX_CALLS`/`EVAL_MAX_SPEND_RUB` останавливает прогон до превышения. Подробности и ограничения — в [`fixtures/eval-hw05/README.md`](fixtures/eval-hw05/README.md) и [`docs/harness.md`](docs/harness.md) §9.
+
 ## Проверки
 
 `npm run test:storage` запускает проверки IndexedDB и сохранения Blob в headless Chromium; при первом запуске браузер можно установить командой `npx playwright install chromium --only-shell`.
 
-`npm run eval:review` запускает офлайн-проверку 20 синтетических eval-кейсов без сетевых вызовов; live-режим eval включается только явными флагами и не является заменой экспертной проверки.
+`npm run eval:review` запускает офлайн-проверку 20 синтетических eval-кейсов контракта ревью без сетевых вызовов; live-режим eval включается только явными флагами и не является заменой экспертной проверки.
 
 Стоимость и токены изображений: калибровка, пресет препроцессинга, тарифы Cloud.ru и расчёт стоимости на 1–4 фото — в [docs/cost-analysis.md](docs/cost-analysis.md); воспроизводимый офлайн-расчёт — `npm run cost:estimate`, безопасные серверные метаданные — `provider.pricing` в `/api/health` и `provenance.cost` в `/api/review`.
 
