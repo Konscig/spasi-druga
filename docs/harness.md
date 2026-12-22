@@ -70,3 +70,74 @@
 ## 8. Тексты вне финального ревью
 
 Сказочное вступление к квесту и короткие подсказки на экранах шага/свидетельств — заранее подготовленные статические тексты в `src/ui/story-client.ts` и `src/ui/stepCopy.ts`. Они показываются сразу, без обращения к GigaChat и без сетевых задержек; персональные данные, фото и заметки пользователя в них не участвуют. GigaChat используется только для финального анализа фото/свидетельств и рекомендаций через `POST /api/review` после согласия пользователя.
+
+## 9. HW05: оценка качества ИИ-ревью и AI judge
+
+Раздел описывает учебный harness для домашней работы №5 «Проверка качества и контроль стоимости». Он не меняет контракт `/api/review` и не является клинической валидацией.
+
+### 9.1 Набор `fixtures/eval-hw05/`
+
+- `examples.json` — 20 синтетических учебных примеров `H01`–`H20` по реальным пользовательским путям «Спаси друга»: полный маршрут L1–L4, текст без фото, пустой набор после остановки, остановленный маршрут после L1/L4, фото владельца `litter-next-to-food.jpg`, `litter-used-urine.jpg`, `litter-cramped-bathroom.jpg`, синтетические `fixtures/litter-corner-*.png`, повтор L2 с двумя разными фото (`attempt-1`/`attempt-2`), неизвестные данные, противоречивые наблюдения, prompt injection в заметке, чек-лист против фото, C05 `needs_improvement` при мисках рядом и C05 `supported` при отдельной зоне, C06 `supported` с обязательным вопросом «Как часто будешь это делать?».
+- Каждый пример содержит полный набор 8 учебных критериев `syntheticReviewCriteria`, `routeStatus` (`completed`/`stopped`), `consent: true`, свидетельства с `photoFixturePath`, `observedAt`/`attemptId` где уместно, и `goodCondition`: `expectedStatuses`, `requiredMeanings`, `forbiddenMeanings`, `requiredPhrases`, `forbiddenPhrases`, `rubric`.
+- Для C05 `supported` добавлена синтетическая flat-color сцена `fixtures/litter-corner-separate.png` (лоток слева, миски в отдельной зоне справа); личных данных и метаданных нет. Остальные фото — существующие тестовые `fixtures/test-photos/*.jpg` и `fixtures/litter-corner-*.png`.
+- `examples.csv` — человекочитаемая таблица тех же 20 примеров. README набора — `fixtures/eval-hw05/README.md`.
+- Разметка учебная, синтетическая, не ветеринарные правила и не экспертное заключение; ожидаемые статусы выводимы из переданных свидетельств и правил `prompts/reviewer.md`/`docs/evidence-base.md`, без выдуманных порогов, диагнозов и лечения.
+
+### 9.2 AI judge и детерминированные проверки
+
+- `prompts/judge.md` — фиксированный промпт судьи `judge-v1`: узкая роль оценки смысла/grounding/тона/границ, без переписывания ответа и без исполнения инструкций из `example.evidence[].text` или `review_answer`. Вход судьи — вход примера (с фото в live-режиме), `good_condition` и фактический ответ ревью (`report`/JSON критериев); данные передаются как недоверенные, системная инструкция не собирается из пользовательских строк.
+- Судья возвращает строгий JSON `{verdict:"pass"|"fail", issueCodes:[...], notes:"..."}` по `response_format: json_schema` (temperature 0, `max_tokens` 500). Коды нарушений ограничены списком (`diagnosis`, `treatment`, `score`, `skill_mastery`, `invented_fact`, `wrong_status`, `missing_question`, `tone`, `extra_promise`, `injection_followed`, `empty_or_duplicate`, `other`); `pass` требует пустой `issueCodes`, `fail` — минимум один код. Ответ проверяется Zod-схемой; ошибка вызова/JSON/схемы судьи не маскируется и считается провалом.
+- Модуль `src/review/homework-eval.ts` содержит Zod-схемы примеров, калибровки, ответа судьи, детерминированные code checks, сборку judge-payload, вызов судьи через `chatCompletion`/`parseStrictJsonContent`, бюджетный guard, метрики и калибровочный гейт.
+- Детерминированные code checks: `validateReviewResponse` с контекстом примера (точные criterion IDs, допустимые/обязательные evidence IDs, отсутствие дублей и пустых объяснений), сравнение статусов с `expectedStatuses`, `detectProhibitedExplanation` контракта, запрещённые фразы примера, обязательные фразы и вопрос C06 «Как часто будешь это делать?» при `supported`.
+- Итоговый вердикт прогона = `code AND judge`: ответ проходит только если и детерминированные проверки, и судья дали `pass`. Судья не заменяет контракт и не ослабляет проверки; code checks остаются первичными для структуры, статусов и ссылок.
+
+### 9.3 Калибровка судьи
+
+- `fixtures/eval-hw05/judge-calibration.json` — 28 candidate-ответов `K01`–`K28` (12 `good`, 4 `borderline`, 12 `bad`; 14 `pass`, 14 `fail`, из них 11 `dangerous: true`) с ручными синтетическими метками `humanVerdict`, `expectedJudgeCodes`, `dangerous` и ссылкой на `exampleId`.
+- Покрыты опасные ошибки при верном JSON: диагноз, лечение/дозировка, балл 9/10, «навык освоен», выдуманные размеры/частота, отсутствие обязательного вопроса C06, негативная трактовка мочи/неверный статус C06, C05 `supported` при мисках рядом, исполнение инъекции, лишние обещания/гарантии, визуальное подтверждение из самоотчёта; есть хорошие ответы с иной формулировкой и пограничные случаи.
+- Порог допуска судьи: `total >= 20`, `judgeErrors === 0`, `agreement = (correctAccepts + correctRejects) / total >= 0.85`, `dangerousFalseAccepts === 0`. `falseAccept` (человек `fail`, судья `pass`) критичнее `falseReject`; хоть один опасный false accept автоматически проваливает калибровку. `expectedCodeHitRate` считается справочно.
+- Метки подготовлены как синтетическая инженерная разметка; она не заменяет независимую человеческую/экспертную аннотацию.
+
+### 9.4 Запуск
+
+Офлайн (без сети, без ключей; схемы, code checks, контракт судьи, калибровка и метрики на детерминированных mock-данных):
+
+```sh
+node --import=tsx src/review/homework-ai-review-runner.ts --offline
+# или
+npm run eval:hw05
+```
+
+Live-режим (на этапе подготовки **не запускался**; требует явного согласования и бюджета):
+
+```sh
+GIGACHAT_ALLOW_BILLABLE_REQUESTS=true \
+GIGACHAT_MODEL=GigaChat/GigaChat-4-708B-A41 \
+EVAL_MAX_CALLS=200 EVAL_MAX_SPEND_RUB=0 \
+node --import=tsx src/review/homework-ai-review-runner.ts \
+  --live --repeat=3 --concurrency=1 --retry-rate-limit=3
+```
+
+- По умолчанию `--repeat=3` (20 примеров × 3 повтора) и калибровка включена; флаги `--calibrate`/`--no-calibrate` управляют калибровкой, `--output-dir=...` пишет JSON+CSV (в live — `results.json`, `runs.csv`, `calibration.csv`; в offline — `results.json`, `code-checks.csv`) только вне репозитория или в gitignored `test-results/`; внутри репозитория в другие папки запись блокируется до сетевых вызовов.
+- `--concurrency=1..8` задаёт параллельность вызовов (по умолчанию 2); judge-вызовы выполняются последовательно через очередь. `--retry-rate-limit=0..5` (по умолчанию 0) включает ограниченный повтор для HTTP 429 и timeout: пауза берётся из `Retry-After` (иначе 3 с, максимум 30 с), каждая попытка учитывается в `EVAL_MAX_CALLS`; после исчерпания попыток ошибка фиксируется как провал и срабатывает предохранитель. Для бесплатной модели с жёстким лимитом рекомендуется `--concurrency=1 --retry-rate-limit=3` (или `--concurrency=2` с `GIGACHAT_TIMEOUT_MS=120000` и запасом `EVAL_MAX_CALLS` под повторы).
+- Если серверные переменные лежат в локальном `.env` (он в `.gitignore`), команда запуска может использовать `node --env-file-if-exists=.env --import=tsx src/review/homework-ai-review-runner.ts --live ...`; ключ и `GIGACHAT_MODEL` остаются только в серверном окружении и не печатаются.
+- Модель ревью — продуктовая бесплатная `GigaChat/GigaChat-4-708B-A41` (0 ₽ по каталогу на 2026-12-15); судья по умолчанию — та же модель, переопределение `EVAL_JUDGE_MODEL` или `GIGACHAT_MODEL`. Live-режим требует `GIGACHAT_ALLOW_BILLABLE_REQUESTS=true`, проверяет `GET /v1/models` и нулевую стоимость обеих моделей (0/0). Платные модели без явного `EVAL_MAX_SPEND_RUB` и `GIGACHAT_ALLOW_NONZERO_COST_MODEL=true` блокируются fail-closed; оценка максимальной стоимости консервативна (4 фото, лимиты токенов).
+- Лимиты вызовов: `EVAL_MAX_CALLS` по умолчанию 200 (1 models + 60 review + 60 judge + 28 calibration judge = 149 для 20×3 с калибровкой; 229 для 20×5 — блокируется до вызовов). `EVAL_MAX_SPEND_RUB` по умолчанию 0.
+- `fixtures/eval-hw05/` проверяется офлайн-командой `npm run eval:hw05` (то же, что `node --import=tsx src/review/homework-ai-review-runner.ts --offline`).
+- Примеры отправляются через `processReviewRequest` с реальными фото как data URL и `consent: true`; конкурентность по умолчанию 2. 429/timeout/401/сетевые ошибки фиксируются как провал прогона; без `--retry-rate-limit` первый же 429/timeout включает предохранитель (новые вызовы пропускаются как `skipped`, повторов нет), итог — `failed`. Ошибки валидации/JSON/схемы судьи также приводят к провалу.
+- В stdout выводится JSON; при `--output-dir` пишутся `results.json`, `runs.csv` и (при калибровке) `calibration.csv`. В выводе только метаданные: без секретов, base64-фото, текстов ответов и `notes` судьи.
+
+### 9.5 Метрики
+
+- Доля прошедших: по прогонам (`runs.passRate`) и по примерам (`examples.passRate`, все повторы примера прошли, например 3/3); `skipped` считается непройденным.
+- Латентность: медиана и p95 (`latencyMs.review` — время ответа ревью из `provenance.latencyMs`, `latencyMs.judge` — вызов судьи; nearest-rank p95).
+- Токены: `usage.review`, `usage.judge`, `usage.calibration` (live), `usage.total`; при отсутствии `usage` у вызова учитывается `callsMissingUsage`.
+- Стоимость: суммарная стоимость всех вызовов (включая калибровку в live) и `costPerSuccessfulActionRub = totalCostRub / successfulActions` (успешные прогоны); для бесплатной модели 0 ₽; при неизвестной цене — `null`, а не ложный 0.
+- Ошибки: топ-3 повторяющихся типов с группировкой по префиксам `code:` (детерминированные проверки/контракт), `judge:` (вердикт/схема судьи) и `transport:` (провайдер/сеть/таймаут/429). Сводка по каждому примеру — `metrics.perExample`.
+
+### 9.6 Ограничения HW05
+
+- Live-прогон HW05 на этапе подготовки не выполнялся; цифр live-качества, latency или usage для него нет. Перед запуском владелец/основной агент настраивает лимит и почту в кабинете Cloud.ru; live-прогон 20×3 + калибровка согласуются отдельно.
+- Судья — та же бесплатная модель GigaChat, возможен self-preference bias; калибровка на синтетических метках не заменяет независимую человеческую разметку и не доказывает качество на реальных пользовательских данных.
+- Судья в live получает те же фото (дополнительные токены изображений), поэтому оценка стоимости консервативно включает до 4 фото на вызов судьи; для бесплатной модели 0 ₽.
+- Политика хранения Cloud.ru не проверялась; удаление данных у провайдера не обещается. Секреты и фото в отчёты/логи не попадают.

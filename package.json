@@ -18,6 +18,7 @@
     "test:e2e": "playwright test --config=playwright.config.ts",
     "review:server": "node --env-file-if-exists=.env --import=tsx server/index.ts",
     "eval:review": "node --import=tsx src/review/eval-runner.ts",
+    "eval:hw05": "node --import=tsx src/review/homework-ai-review-runner.ts --offline",
     "spike:ai": "node --env-file-if-exists=.env --import=tsx scripts/spike-ai.ts",
     "fixtures:generate": "node --import=tsx scripts/create-fixtures.ts",
     "cost:estimate": "node --import=tsx scripts/estimate-image-costs.ts"
