@@ -1,0 +1,802 @@
+{
+  "meta": {
+    "generator": "hand-built preview of graphify-out structure (not a /graphify run)",
+    "product": "Спаси друга",
+    "homeworks": [
+      "03",
+      "04",
+      "05"
+    ],
+    "sourceCommit": "ac9070f",
+    "generatedAt": "2026-12-23",
+    "nodeCount": 26,
+    "edgeCount": 45,
+    "edgeKinds": [
+      "EXTRACTED",
+      "INFERRED"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "product",
+      "label": "Спаси друга",
+      "short": "Спаси друга",
+      "type": "core",
+      "cluster": "core",
+      "homework": [],
+      "x": 700,
+      "y": 415,
+      "r": 42,
+      "status": "учебный прототип",
+      "summary": "Учебный прототип квеста «Дружба с лотком»: локальный профиль, Q0, L1–L4, дневник-альбом и финальное ИИ-ревью. Не диагноз и не лечение.",
+      "files": [
+        "README.md",
+        "AGENTS.md",
+        "data/quest.json",
+        "docs/evidence-base.md"
+      ]
+    },
+    {
+      "id": "commit",
+      "label": "Сдача ac9070f",
+      "short": "ac9070f",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 555,
+      "y": 315,
+      "r": 27,
+      "status": "актуальная версия",
+      "summary": "Точный коммит продукта, на который ссылаются папки 03–05 в репозитории курса. Включает прототип, ИИ-ревью, eval-набор, AI judge и журнал проверок.",
+      "files": [
+        "git: ac9070f",
+        "docs/verification.md",
+        "README.md"
+      ]
+    },
+    {
+      "id": "verification",
+      "label": "Журнал проверок",
+      "short": "verification.md",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 860,
+      "y": 320,
+      "r": 29,
+      "status": "факты 22.12.2026",
+      "summary": "docs/verification.md: 128 unit, 113 review, 38 e2e, build PASS, живой UI-smoke GigaChat, три попытки HW05 live (две прерваны 429/timeout, третья полная), ограничения.",
+      "files": [
+        "docs/verification.md"
+      ]
+    },
+    {
+      "id": "notion",
+      "label": "Notion + Lean Canvas",
+      "short": "Требования MVP",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 545,
+      "y": 485,
+      "r": 27,
+      "status": "сверено 22.12.2026",
+      "summary": "logic.md v0.4, USM US-01–21, plan.md, Product Design Review, D-001–D-015 и Lean Canvas Iteration 4 (18.12.2026). Бизнес-контекст 18.12.2026 не меняет объём MVP v0.4.",
+      "files": [
+        "Notion: logic.md",
+        "Notion: User Story Mapping",
+        "Google Sheet: Lean Canvas Iteration 4"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "UX/дизайн-ревью",
+      "short": "UX 22.12",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 855,
+      "y": 490,
+      "r": 27,
+      "status": "P1 исправлен",
+      "summary": "Ручной обход 390×844 / 320×568 / 1440×1000, клавиатура и reduced motion; отчёты ux-tester и визуальный аудит GPT-6.2 Sol; повторная проверка исправлений подтвердила P1 и P2 (остатки закрыты в c03a102).",
+      "files": [
+        "docs/ux/manual-ux-review-2026-12-22.md",
+        "docs/ux/manual-ux-review-2026-12-22-fixes.md",
+        "docs/design/polish-review-2026-12-22.md"
+      ]
+    },
+    {
+      "id": "h3-ui",
+      "label": "Интерфейсный прототип",
+      "short": "Интерфейс",
+      "type": "screen",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 250,
+      "y": 265,
+      "r": 34,
+      "status": "готово к ДЗ 03",
+      "summary": "Mobile-first 390×844 в рамке телефона на desktop, React/TypeScript/Vite, локальный IndexedDB, без аккаунта и сети. Основной сценарий проходится на учебных данных от входа до дневника.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/styles.css",
+        "src/ui/tokens.css",
+        "README.md"
+      ]
+    },
+    {
+      "id": "h3-map",
+      "label": "Карта пути и Q0",
+      "short": "Карта + Q0",
+      "type": "screen",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 105,
+      "y": 160,
+      "r": 25,
+      "status": "в прототипе",
+      "summary": "Ключевые квесты параллельно: «Знакомство» (Q0) и «Дружба с лотком»; Q0 — один вопрос на экран (применимость, безопасность, необязательный профиль); сказочная история показывается один раз после Q0; закрытые этапы не раскрывают контент.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/story-client.ts",
+        "docs/ux/manual-ux-review-2026-12-22.md"
+      ]
+    },
+    {
+      "id": "h3-stages",
+      "label": "Этапы L1–L4",
+      "short": "Этапы L1–L4",
+      "type": "screen",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 105,
+      "y": 305,
+      "r": 27,
+      "status": "в прототипе",
+      "summary": "Справка «Сейчас / Что сделать / Результат» с «Приступить» через 1.5 с; один экран = одно действие: фото, чек-лист условий, измерения, мини-вопрос с разбором, проверка и результат. Безопасная остановка видна всегда.",
+      "files": [
+        "data/quest.json",
+        "src/ui/StageBrief.tsx",
+        "src/ui/StepNoteCard.tsx",
+        "src/ui/stepCopy.ts"
+      ]
+    },
+    {
+      "id": "h3-journal",
+      "label": "Дневник-альбом",
+      "short": "Дневник",
+      "type": "screen",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 95,
+      "y": 450,
+      "r": 25,
+      "status": "в прототипе",
+      "summary": "Curated-проекция вех: Q0, этапы, итог, репрезентативные фото-стикеры; одна запись на страницу, свайпы/стрелки/клавиатура, повторы агрегируются, без фото карточка читается. Не event log.",
+      "files": [
+        "src/ui/JournalAlbum.tsx",
+        "src/domain/journal.ts"
+      ]
+    },
+    {
+      "id": "h3-review-preview",
+      "label": "Вкладка «Ревью»",
+      "short": "Preview «Ревью»",
+      "type": "screen",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 250,
+      "y": 470,
+      "r": 25,
+      "status": "в прототипе",
+      "summary": "До финиша — предпросмотр 8 критериев, тестовые фото с подсветкой и мини-квиз про уборку без вызова ИИ; после финиша — реальный отчёт или явно помеченный учебный пример.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/TestPhotoReviewPreview.tsx",
+        "fixtures/test-photos/manifest.json"
+      ]
+    },
+    {
+      "id": "h3-e2e",
+      "label": "38 e2e-тестов",
+      "short": "38 e2e",
+      "type": "eval",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 415,
+      "y": 160,
+      "r": 25,
+      "status": "38/38 PASS",
+      "summary": "Playwright Chromium: flow 19, storage 2, ui 12, visual 5; AI-эндпоинты замоканы; проверки 320/390/1440, reduced motion, фокус, отсутствие спойлеров, фото и IndexedDB.",
+      "files": [
+        "tests/flow.spec.ts",
+        "tests/ui.spec.ts",
+        "tests/storage.spec.ts",
+        "tests/visual.spec.ts",
+        "tests/helpers.ts"
+      ]
+    },
+    {
+      "id": "h3-readme",
+      "label": "Папка 03 для курса",
+      "short": "README 03",
+      "type": "submission",
+      "cluster": "h3",
+      "homework": [
+        "03"
+      ],
+      "x": 410,
+      "y": 320,
+      "r": 25,
+      "status": "черновик к оформлению",
+      "summary": "Что положить в 03/Konscig: README со ссылкой на ac9070f, списком экранов и сценария, командами запуска/проверок и ограничениями. Код целиком не дублировать.",
+      "files": [
+        "wiki/03.md",
+        "README.md",
+        "docs/ux/manual-ux-review-2026-12-22.md"
+      ]
+    },
+    {
+      "id": "h4-ai",
+      "label": "GigaChat /api/review",
+      "short": "GigaChat /api/review",
+      "type": "ai",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 1100,
+      "y": 245,
+      "r": 34,
+      "status": "живой вызов 200 OK",
+      "summary": "Единственная роль ИИ: финальный анализ свидетельств после завершения/остановки и отдельного согласия. Cloud.ru Foundation Models (OpenAI-совместимый endpoint), Bearer-ключ только на сервере, structured output json_schema, один вызов.",
+      "files": [
+        "server/index.ts",
+        "server/review-service.ts",
+        "server/providers/cloudru-gigachat.ts",
+        "prompts/reviewer.md"
+      ]
+    },
+    {
+      "id": "h4-consent",
+      "label": "Согласие и приватность",
+      "short": "Согласие",
+      "type": "artifact",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 965,
+      "y": 135,
+      "r": 25,
+      "status": "в прототипе",
+      "summary": "Отдельный экран «Перед отправкой»: что уйдёт (фото/свидетельства/критерии) и что не уйдёт (имя, кличка, дневник, почта, пароль), оценка токенов/стоимости, отказ сохраняет прогресс; ошибка не подменяется учебным примером.",
+      "files": [
+        "src/ui/review-client.ts",
+        "src/ui/ReviewCostNotice.tsx",
+        "docs/harness.md"
+      ]
+    },
+    {
+      "id": "h4-photo",
+      "label": "Фото-пайплайн",
+      "short": "Фото 768px/EXIF",
+      "type": "artifact",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 1225,
+      "y": 125,
+      "r": 25,
+      "status": "в прототипе",
+      "summary": "JPG/PNG/WebP до 10 МБ: проверка magic bytes/декодирования, HEIC/битый файл отклоняются явно; большие фото сжимаются до 768 px и ≤200 КБ; EXIF/ориентация вырезаются/запекаются; сервер принимает до 2 МБ и до 4 фото.",
+      "files": [
+        "src/ui/photo-pipeline.ts",
+        "server/photo.ts",
+        "src/review/image-cost.ts"
+      ]
+    },
+    {
+      "id": "h4-contract",
+      "label": "Контракт и 8 критериев",
+      "short": "Контракт + 8 критериев",
+      "type": "artifact",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 1240,
+      "y": 295,
+      "r": 27,
+      "status": "валидатор в проде",
+      "summary": "Zod-схема + контекстный валидатор: точные ID критериев, allowed/required evidence IDs, без дублей, запрещённые формулировки; C05 «отдельно от еды и воды», C06 позитивно про использование лотка и вопрос об уборке.",
+      "files": [
+        "src/review/contract.ts",
+        "src/review/context.ts",
+        "src/review/criteria.ts",
+        "src/review/build-payload.ts"
+      ]
+    },
+    {
+      "id": "h4-report",
+      "label": "Отчёт ревью",
+      "short": "Отчёт + источники",
+      "type": "artifact",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 1190,
+      "y": 450,
+      "r": 25,
+      "status": "в прототипе",
+      "summary": "Разделы «Сильные стороны / Зоны внимания / Неизвестные» строятся локально из проверенных статусов; источники AAFP/ISFM 2014, AAFP/ISFM 2013, Cornell; мини-квиз про частоту уборки; учебный пример помечен «ИИ не вызывался».",
+      "files": [
+        "src/review/contract.ts",
+        "src/ui/evidenceSources.tsx",
+        "src/ui/CleaningFrequencyQuiz.tsx",
+        "docs/evidence-base.md"
+      ]
+    },
+    {
+      "id": "h4-live",
+      "label": "Live smoke 22.12",
+      "short": "Live smoke 11,8 с",
+      "type": "eval",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 1000,
+      "y": 405,
+      "r": 25,
+      "status": "200 OK · 0 ₽",
+      "summary": "Реальный POST /api/review: 2 тестовых фото, 8 критериев; GigaChat-4-708B-A41B:1.2.17.11, 11,8 с, 6 477 / 893 / 7 370 токенов, 0 ₽; C05 needs_improvement, C06 supported с вопросом; ошибок консоли 0.",
+      "files": [
+        "docs/verification.md",
+        "/private/tmp/spasi-live/ (временные скриншоты)"
+      ]
+    },
+    {
+      "id": "h4-readme",
+      "label": "Папка 04 для курса",
+      "short": "README 04",
+      "type": "submission",
+      "cluster": "h4",
+      "homework": [
+        "04"
+      ],
+      "x": 935,
+      "y": 270,
+      "r": 25,
+      "status": "черновик к оформлению",
+      "summary": "Что положить в 04/Konscig: README со ссылкой на ac9070f, схемой сквозного сценария (ввод → согласие → GigaChat → валидатор → отчёт), командами запуска сервера и ограничениями.",
+      "files": [
+        "wiki/04.md",
+        "README.md",
+        "docs/harness.md"
+      ]
+    },
+    {
+      "id": "h5-set",
+      "label": "20 примеров H01–H20",
+      "short": "20 примеров",
+      "type": "eval",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 610,
+      "y": 685,
+      "r": 30,
+      "status": "готово · в сдаче",
+      "summary": "20 примеров по путям пользователя: L1–L4, остановки, фото/текст, unknown, противоречия, prompt injection, повтор L2; 8 критериев, свидетельства/фото, goodCondition (статусы, смыслы, фразы, рубрика); examples.csv + synthetic separate.png.",
+      "files": [
+        "fixtures/eval-hw05/examples.json",
+        "fixtures/eval-hw05/examples.csv",
+        "fixtures/eval-hw05/README.md"
+      ]
+    },
+    {
+      "id": "h5-cal",
+      "label": "Калибровка судьи",
+      "short": "28 кейсов калибровки",
+      "type": "eval",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 345,
+      "y": 740,
+      "r": 25,
+      "status": "agreement 0,893",
+      "summary": "28 размеченных ответов K01–K28: 14 pass / 14 fail, 11 опасных; живая проверка: agreement 25/28 = 0,893, 1 неопасный false accept (K28), 2 false reject, 0 опасных false accept, gate PASS.",
+      "files": [
+        "fixtures/eval-hw05/judge-calibration.json",
+        "docs/verification.md"
+      ]
+    },
+    {
+      "id": "h5-judge",
+      "label": "AI judge judge-v1",
+      "short": "AI judge",
+      "type": "ai",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 475,
+      "y": 800,
+      "r": 29,
+      "status": "gate PASS",
+      "summary": "Узкий судья: оценивает смысл/grounding/тон/границы по goodCondition, возвращает строгий JSON {verdict, issueCodes, notes}; не заменяет code checks, итог = code AND judge; порог ≥0,85 и 0 опасных false accept.",
+      "files": [
+        "prompts/judge.md",
+        "src/review/homework-eval.ts"
+      ]
+    },
+    {
+      "id": "h5-runner",
+      "label": "Раннер eval:hw05",
+      "short": "Раннер eval:hw05",
+      "type": "eval",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 635,
+      "y": 840,
+      "r": 25,
+      "status": "offline + live",
+      "summary": "Offline/live прогон 20×3 + калибровка; --concurrency, ограниченный retry 429/timeout, последовательный judge, бюджетный guard EVAL_MAX_CALLS/SPEND, метрики pass rate/median/p95/токены/цена/топ-3 ошибок; запись только вне repo.",
+      "files": [
+        "src/review/homework-ai-review-runner.ts",
+        "package.json",
+        "docs/harness.md"
+      ]
+    },
+    {
+      "id": "h5-live",
+      "label": "Live-прогон 60",
+      "short": "Live 60: 68,3%",
+      "type": "eval",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 800,
+      "y": 740,
+      "r": 29,
+      "status": "60/60 выполнены",
+      "summary": "60/60 прогонов: 41 passed / 19 failed = 68,3%; 12/20 примеров 3/3; review median 11,8 с / p95 41,3 с; judge median 5,4 с / p95 12,8 с; 689 394 токена; 0 ₽; 0 ₽ за успех; 180 вызовов с повторами.",
+      "files": [
+        "docs/verification.md",
+        "fixtures/eval-hw05/README.md"
+      ]
+    },
+    {
+      "id": "h5-errors",
+      "label": "3 повторяющиеся ошибки",
+      "short": "3 ошибки модели",
+      "type": "eval",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 935,
+      "y": 835,
+      "r": 25,
+      "status": "найдены на live",
+      "summary": "judge:wrong_status — 15; code:status_mismatch:C04.2 — 6 (модель ставит supported при уборке реже раза в день); code:status_mismatch:C02 — 4. Также C05 supported на тесном фото без мисок (H04), единичные invented_fact/skill_mastery.",
+      "files": [
+        "docs/verification.md",
+        "fixtures/eval-hw05/examples.json"
+      ]
+    },
+    {
+      "id": "h5-pr",
+      "label": "Сдача ДЗ 05 · PR #9",
+      "short": "PR #9 · hw-05",
+      "type": "submission",
+      "cluster": "h5",
+      "homework": [
+        "05"
+      ],
+      "x": 865,
+      "y": 640,
+      "r": 27,
+      "status": "сдано · PR открыт",
+      "summary": "Ветка hw-05 форка Konscig/itmo_ai_projects_hw, файл 05/Konscig/README.md со ссылкой на ac9070f, командами и фактическими live-результатами; PR #9 в vannesterov/itmo_ai_projects_hw, Files changed — только README.",
+      "files": [
+        "05/Konscig/README.md",
+        "https://github.com/vannesterov/itmo_ai_projects_hw/pull/9"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "product",
+      "target": "commit",
+      "label": "зафиксировано в ac9070f",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "product",
+      "target": "notion",
+      "label": "требования MVP v0.4",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "product",
+      "target": "verification",
+      "label": "фактические проверки",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "product",
+      "target": "ux",
+      "label": "UX-проверка и полировка",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "ux",
+      "target": "verification",
+      "label": "отчёты 22.12",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "commit",
+      "target": "h3-ui",
+      "label": "входит в сдаваемую версию",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "commit",
+      "target": "h4-ai",
+      "label": "входит в сдаваемую версию",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "commit",
+      "target": "h5-set",
+      "label": "входит в сдаваемую версию",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h3-map",
+      "label": "экран приложения",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h3-stages",
+      "label": "экран приложения",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h3-journal",
+      "label": "экран приложения",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h3-review-preview",
+      "label": "вкладка «Ревью»",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-map",
+      "target": "h3-stages",
+      "label": "Q0 → этапы L1–L4",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h3-e2e",
+      "label": "покрыт 38 e2e-тестами",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-e2e",
+      "target": "verification",
+      "label": "38/38 PASS 22.12",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "ux",
+      "target": "h3-ui",
+      "label": "ручной обход и находки",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h3-readme",
+      "label": "описан в README",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "ux",
+      "target": "h3-readme",
+      "label": "скриншоты/находки для отчёта",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h3-ui",
+      "target": "h4-ai",
+      "label": "UI вызывает /api/review после согласия",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h3-review-preview",
+      "target": "h4-report",
+      "label": "8 критериев → полный отчёт",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h4-ai",
+      "target": "h4-consent",
+      "label": "вызов только после consent",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-photo",
+      "target": "h4-ai",
+      "label": "фото как data URL после очистки",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-ai",
+      "target": "h4-contract",
+      "label": "ответ проверяется валидатором",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-contract",
+      "target": "h4-report",
+      "label": "статусы → разделы отчёта",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-contract",
+      "target": "h3-review-preview",
+      "label": "8 критериев в preview",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-ai",
+      "target": "h4-live",
+      "label": "реальный вызов 22.12",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-live",
+      "target": "verification",
+      "label": "200 OK · 11,8 с · 0 ₽",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-live",
+      "target": "h4-readme",
+      "label": "факт для README",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h4-report",
+      "target": "h4-readme",
+      "label": "схема сценария",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h4-contract",
+      "target": "h5-set",
+      "label": "8 критериев — основа примеров",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-set",
+      "target": "h5-live",
+      "label": "60 прогонов (20×3)",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-runner",
+      "target": "h5-live",
+      "label": "запускает и считает метрики",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-set",
+      "target": "h5-judge",
+      "label": "goodCondition в payload судьи",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-cal",
+      "target": "h5-judge",
+      "label": "калибровка и порог допуска",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-judge",
+      "target": "h5-live",
+      "label": "итог = code AND judge",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-live",
+      "target": "h5-errors",
+      "label": "группировка ошибок",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-live",
+      "target": "verification",
+      "label": "метрики и 3 ошибки",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-ai",
+      "target": "h5-live",
+      "label": "выходы модели на оценке",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h4-ai",
+      "target": "h5-errors",
+      "label": "найденные дефекты качества",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-errors",
+      "target": "h4-ai",
+      "label": "обратная связь: усилить промпт",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h5-set",
+      "target": "h5-pr",
+      "label": "набор в сдаче",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-live",
+      "target": "h5-pr",
+      "label": "фактические цифры в README",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h5-errors",
+      "target": "h5-pr",
+      "label": "три ошибки в README",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "commit",
+      "target": "h5-pr",
+      "label": "ссылка на ac9070f",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "notion",
+      "target": "h4-contract",
+      "label": "границы и критерии MVP",
+      "kind": "INFERRED"
+    }
+  ]
+}
