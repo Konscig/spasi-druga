@@ -16,6 +16,6 @@
 
 **Запуск:** `git clone https://github.com/Konscig/spasi-druga.git && cd spasi-druga && git checkout ac9070f && npm ci && npm run dev`
 
-**Graphify:** [`graphify.html`](graphify.html) — интерактивный граф ДЗ 03 (15 узлов, 23 связи; клик по узлам/связям, фильтры, поиск; открывается двойным кликом без сети). Данные — [`graph.json`](graph.json). Это ручной предпросмотр структуры `graphify-out`, не запуск `/graphify`.
+**Graphify:** [открыть онлайн](https://raw.githack.com/Konscig/spasi-druga/main/docs/homework/03/graphify.html) · [`graphify.html`](graphify.html) — интерактивный граф ДЗ 03 (15 узлов, 23 связи; клик по узлам/связям, фильтры, поиск; открывается двойным кликом без сети). Данные — [`graph.json`](graph.json). Это ручной предпросмотр структуры `graphify-out`, не запуск `/graphify`.
 
 **Ограничения:** учебный сценарий, не ветпротокол; demo-вход — заглушка D-015, не аккаунт.

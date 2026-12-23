@@ -19,6 +19,6 @@
 
 **Проверить:** `npm ci && npm run eval:hw05` (офлайн: 20/20 code checks, 5/5 негативных контролей) · `npm run test:review` (113) · [verification](https://github.com/Konscig/spasi-druga/blob/ac9070f/docs/verification.md) · [harness §9](https://github.com/Konscig/spasi-druga/blob/ac9070f/docs/harness.md).
 
-**Graphify:** [`graphify.html`](graphify.html) — интерактивный граф ДЗ 05 (14 узлов, 24 связи; клик/фильтры/поиск, офлайн). Данные — [`graph.json`](graph.json). Ручной предпросмотр структуры `graphify-out`, не запуск `/graphify`.
+**Graphify:** [открыть онлайн](https://raw.githack.com/Konscig/spasi-druga/main/docs/homework/05/graphify.html) · [`graphify.html`](graphify.html) — интерактивный граф ДЗ 05 (14 узлов, 24 связи; клик/фильтры/поиск, офлайн). Данные — [`graph.json`](graph.json). Ручной предпросмотр структуры `graphify-out`, не запуск `/graphify`.
 
 **Ограничения:** судья — та же бесплатная модель (self-preference bias), метки синтетические; лимит/письмо в кабинете Cloud.ru настраивает владелец; экспертная валидация и политика хранения Cloud.ru не проверялись.

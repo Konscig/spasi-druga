@@ -14,6 +14,6 @@
 
 **Запуск:** `npm ci && npm run dev` + во втором терминале `npm run review:server` (ключ в локальном `.env`, не коммитить).
 
-**Graphify:** [`graphify.html`](graphify.html) — интерактивный граф ДЗ 04 (16 узлов, 25 связей; клик/фильтры/поиск, офлайн). Данные — [`graph.json`](graph.json). Ручной предпросмотр структуры `graphify-out`, не запуск `/graphify`.
+**Graphify:** [открыть онлайн](https://raw.githack.com/Konscig/spasi-druga/main/docs/homework/04/graphify.html) · [`graphify.html`](graphify.html) — интерактивный граф ДЗ 04 (16 узлов, 25 связей; клик/фильтры/поиск, офлайн). Данные — [`graph.json`](graph.json). Ручной предпросмотр структуры `graphify-out`, не запуск `/graphify`.
 
 **Ограничения:** учебный прототип, не диагноз/лечение; политика хранения Cloud.ru не проверялась; живой прогон ДЗ 05 выявил ошибки модели (C05 без мисок, C04.2 при уборке раз в неделю) — промпт требует итерации.
