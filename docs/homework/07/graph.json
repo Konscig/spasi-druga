@@ -1,0 +1,522 @@
+{
+  "meta": {
+    "generator": "hand-built preview of graphify-out structure (not a /graphify run)",
+    "homework": "07",
+    "product": "Спаси друга",
+    "sourceCommit": "bc6cefc",
+    "generatedAt": "2026-12-31",
+    "pageTitle": "ДЗ 07 · Graphify · Спаси друга",
+    "h1": "ДЗ 07 · Graphify",
+    "sub": "Пользовательское тестирование и улучшенная версия продукта · Спаси друга",
+    "clusterLabel": "ДЗ 07 · UX-ОБХОД, НАХОДКИ И ИСПРАВЛЕНИЯ",
+    "graphAria": "Граф знаний по домашней работе 07",
+    "svgLabel": "Интерактивный граф знаний ДЗ 07",
+    "viewBox": "0 0 1320 840",
+    "nodeCount": 17,
+    "edgeCount": 22,
+    "halos": [
+      {
+        "id": "core",
+        "cx": 700,
+        "cy": 175,
+        "rx": 460,
+        "ry": 150,
+        "label": "ЯДРО ПРОЕКТА",
+        "color": "#d9c7ae"
+      },
+      {
+        "id": "h7",
+        "cx": 780,
+        "cy": 600,
+        "rx": 520,
+        "ry": 240,
+        "label": "ДЗ 07 · UX-ОБХОД И ИСПРАВЛЕНИЯ",
+        "color": "#b58ae0"
+      }
+    ],
+    "chips": [
+      {
+        "id": "all",
+        "label": "Все узлы",
+        "color": "#d9c7ae"
+      },
+      {
+        "id": "07",
+        "label": "ДЗ 07",
+        "color": "#b58ae0"
+      },
+      {
+        "id": "core",
+        "label": "Ядро",
+        "color": "#d9c7ae"
+      }
+    ],
+    "introHtml": "\n      <p class=\"eyebrow\">ДЗ 07 · готовность</p>\n      <h2>Пользовательский обход и улучшенная версия</h2>\n      <p class=\"summary\">Независимый UX-тестировщик прошёл все три квеста и критические состояния на 390/320/195/1440. Найдены 1 P0, 4 P1, 6 P2, 2 P3; исправления внесены в продукт, e2e вырос до 44 тестов.</p>\n      <div class=\"readiness\">\n        <div class=\"ready-row hw07\"><div class=\"ready-num\">07</div><div><strong>Сдано · ветка hw-07</strong><span>P0 и P1 закрыты и перепроверены; P2/P3 исправлены; отчёт с доказательствами, скриншоты до/после, Graphify и ссылка на улучшенную версию.</span></div></div>\n      </div>\n      <h3>Что положить в 07/Konscig</h3>\n      <ul class=\"file-list\">\n        <li><code class=\"path\">README.md — краткий отчёт о тестировании и улучшениях</code></li>\n        <li><code class=\"path\">report.md — полный отчёт UX-обхода</code></li>\n        <li><code class=\"path\">screens/ — до/после ключевых экранов</code></li>\n        <li><code class=\"path\">graphify.html + graph.json — интерактивный граф</code></li>\n      </ul>\n      <h3>Проверить</h3>\n      <ul class=\"file-list\">\n        <li><code class=\"path\">PW_REUSE_EXISTING=1 npm run test:e2e</code></li>\n        <li><code class=\"path\">docs/ux/user-testing-2026-12-31.md</code></li>\n        <li><code class=\"path\">docs/ux/user-testing-2026-12-31-fixes.md</code></li>\n      </ul>\n      <p class=\"note\">Предпросмотр структуры graphify-out, собранный вручную из артефактов репозитория; не запуск <code>/graphify</code>.</p>",
+    "edgeKinds": [
+      "EXTRACTED",
+      "INFERRED"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "product",
+      "label": "Спаси друга v2",
+      "short": "Спаси друга v2",
+      "type": "core",
+      "cluster": "core",
+      "homework": [],
+      "x": 720,
+      "y": 175,
+      "r": 38,
+      "status": "живой альбом заботы",
+      "summary": "Мобильный учебный прототип: три платных квеста по 199 ₽ (лоток, шерсть, улица), бесплатное знакомство, дневник-альбом и финальный разбор. Интерфейс v2 на Balsamiq Sans/Unbounded/Nunito/Caveat; вход сразу на карту без логина.",
+      "files": [
+        "README.md",
+        "AGENTS.md",
+        "docs/design/v2/design-v2.md",
+        "docs/evidence-base.md"
+      ]
+    },
+    {
+      "id": "commit",
+      "label": "Сдача bc6cefc",
+      "short": "bc6cefc",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 520,
+      "y": 120,
+      "r": 25,
+      "status": "актуальная версия",
+      "summary": "Версия продукта после UX-исправлений: P0/P1/P2/P3 закрыты, e2e 44/44, скриншоты до/после в ДЗ 07.",
+      "files": [
+        "git: bc6cefc",
+        "docs/verification.md",
+        "README.md"
+      ]
+    },
+    {
+      "id": "verification",
+      "label": "Журнал проверок",
+      "short": "verification.md",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 930,
+      "y": 120,
+      "r": 27,
+      "status": "факты 31.12.2026",
+      "summary": "docs/verification.md: unit 149/149, e2e 44/44, build PASS, отчёт UX и повторная проверка исправлений, security-проверки покупок.",
+      "files": [
+        "docs/verification.md"
+      ]
+    },
+    {
+      "id": "notion",
+      "label": "Требования и решения",
+      "short": "Требования",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 350,
+      "y": 235,
+      "r": 24,
+      "status": "решения владельца 31.12.2026",
+      "summary": "Notion: logic.md v0.4, USM, plan.md, Product Design Review, D-001–D-015; решения владельца 31.12.2026: три квеста, платная модель 199 ₽ за квест, v2-интерфейс, Balsamiq Sans, чистка копии.",
+      "files": [
+        "Notion: logic.md",
+        "Notion: USM v0.4",
+        "AGENTS.md",
+        "docs/research/new-quests-2026-12-31.md"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "UX-обход v2",
+      "short": "UX 31.12",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 1040,
+      "y": 235,
+      "r": 25,
+      "status": "1 P0 · 4 P1 · 6 P2 · 2 P3",
+      "summary": "Независимый обход живого прототипа: все три квеста L1–L4, согласие/ошибки/ожидание, 390×844, 320×640, 195×422, 1440×1000, клавиатура и reduced motion. Найдены P0/P1/P2/P3 и проверены исправления.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31.md",
+        "docs/ux/user-testing-2026-12-31-fixes.md"
+      ]
+    },
+    {
+      "id": "h7-method",
+      "label": "Методика UX-обхода",
+      "short": "Методика",
+      "type": "doc",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 360,
+      "y": 430,
+      "r": 25,
+      "status": "Notion-интервью + Playwright",
+      "summary": "Независимый UX-тестировщик прошёл живой прототип в Chromium на 390×844, 320×640, 195×422 и 1440×1000; опора — интервью Юли и Вероники и продуктовые документы Notion; без реальных полевых пользователей.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31.md"
+      ]
+    },
+    {
+      "id": "h7-p0",
+      "label": "P0: риск не блокировал главы",
+      "short": "P0 · риск",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 640,
+      "y": 430,
+      "r": 25,
+      "status": "P0 · исправлено",
+      "summary": "После «Нужна помощь» в одном квесте ранее открытая соседняя глава оставалась доступна для практических действий. Исправлено: риск пет-уровня останавливает все незавершённые квесты, outcome prioritises «К карте» и помечает разбор как необязательный.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31.md",
+        "src/ui/App.tsx",
+        "tests/commerce.spec.ts"
+      ]
+    },
+    {
+      "id": "h7-p1",
+      "label": "P1: отказ от прогулки",
+      "short": "P1 · улица",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 920,
+      "y": 430,
+      "r": 25,
+      "status": "P1 · исправлено",
+      "summary": "В «На улице» L4 нельзя было честно завершить этап, если решили не выходить. Добавлен declineLabel «Не выходили — решили не ходить»: известный ответ, этап завершается без принуждения к прогулке; обновлены промпт и пример.",
+      "files": [
+        "data/quests/outside.json",
+        "src/ui/App.tsx",
+        "prompts/reviewer.md"
+      ]
+    },
+    {
+      "id": "h7-p1-consent",
+      "label": "P1: прозрачное согласие",
+      "short": "P1 · согласие",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 1220,
+      "y": 430,
+      "r": 25,
+      "status": "P1 · исправлено",
+      "summary": "Согласие показывает точный состав отправки: имена фото, этапы, виды записей и тексты; убрана ссылка на несуществующий выбор; технические детали (обработка фото, стоимость/токены) в раскрывающихся блоках.",
+      "files": [
+        "src/ui/review-client.ts",
+        "src/ui/App.tsx",
+        "tests/commerce.spec.ts"
+      ]
+    },
+    {
+      "id": "h7-p1-pending",
+      "label": "P1: смена квеста во время разбора",
+      "short": "P1 · pending",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 360,
+      "y": 585,
+      "r": 25,
+      "status": "P1 · исправлено",
+      "summary": "Ответ сервера привязан к исходному квесту (dispatch по targetQuestId), отчёты хранятся по snapshotId; переключение главы во время запроса больше не превращает успех в ошибку, результат доступен после возврата и reload.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/review-client.ts",
+        "tests/commerce.spec.ts"
+      ]
+    },
+    {
+      "id": "h7-p1-zoom",
+      "label": "P1: 195×422 (200% zoom)",
+      "short": "P1 · reflow",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 640,
+      "y": 585,
+      "r": 25,
+      "status": "P1 · исправлено",
+      "summary": "Устранён горизонтальный клиппинг на 195 px: компактная шапка, скрытие текста бренда, переносы pill/цен, узкие колонки карточек, перенос CTA; проверено на карте, Q0, покупке, разборе и дневнике.",
+      "files": [
+        "src/ui/styles.css",
+        "tests/ux-fixes.spec.ts",
+        "tests/visual.spec.ts"
+      ]
+    },
+    {
+      "id": "h7-p2",
+      "label": "P2: чек-листы, Q0, кличка, бренд",
+      "short": "P2 · 6 правок",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 920,
+      "y": 585,
+      "r": 25,
+      "status": "P2 · исправлено",
+      "summary": "Счётчик «Отмечено X из Y» и честные подсказки чек-листов; предупреждение Q0 «Не знаю» перенесено к вопросу; после знакомства возврат на карту без навязанной истории; длинная кличка не ломает 320; переключатель купленных глав в Разборе и Дневнике; бренд ведёт на карту.",
+      "files": [
+        "src/ui/App.tsx",
+        "docs/ux/user-testing-2026-12-31.md",
+        "tests/ux-fixes.spec.ts"
+      ]
+    },
+    {
+      "id": "h7-p3",
+      "label": "P3: копия и подсказка",
+      "short": "P3 · копия",
+      "type": "doc",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 1220,
+      "y": 585,
+      "r": 25,
+      "status": "P3 · исправлено",
+      "summary": "Убраны «синтетический самоотчёт», «статусы критериев» из примера, «Наблюдение или самоотчёт» → «Ваше наблюдение»; «Проиграть историю» → «Прочитать историю»; в справке поясняется пауза перед «Приступить».",
+      "files": [
+        "src/ui/App.tsx",
+        "src/review/educational-example.ts",
+        "data/quest.json"
+      ]
+    },
+    {
+      "id": "h7-fixes",
+      "label": "Улучшенная версия продукта",
+      "short": "Улучшенный продукт",
+      "type": "screen",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 360,
+      "y": 735,
+      "r": 30,
+      "status": "v2 + UX-фиксы",
+      "summary": "После обхода исправлены P0/P1/P2/P3; продукт сохраняет три платных квеста, размытые закрытые главы, подписанные покупки, разбор и дневник; охват e2e вырос до 44 тестов; независимый повторный UX-обход не проводился — правки подтверждены e2e и ручными проверками.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/styles.css",
+        "tests/"
+      ]
+    },
+    {
+      "id": "h7-reverify",
+      "label": "Проверка исправлений",
+      "short": "Проверка фиксов",
+      "type": "eval",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 640,
+      "y": 735,
+      "r": 25,
+      "status": "P0/P1 закрыты",
+      "summary": "Исправления подтверждены автоматическими e2e и ручными проверками (независимый повторный UX-обход не проводился): риск-остановка соседних глав, честный отказ от прогулки, точный состав согласия, смена квеста в pending, 195×422 без overflow.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31-fixes.md",
+        "tests/commerce.spec.ts",
+        "tests/ux-fixes.spec.ts"
+      ]
+    },
+    {
+      "id": "h7-report",
+      "label": "Отчёт о тестировании",
+      "short": "Отчёт UX",
+      "type": "doc",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 920,
+      "y": 735,
+      "r": 25,
+      "status": "1 P0 · 4 P1 · 6 P2 · 2 P3",
+      "summary": "Краткий отчёт: персона и опора на интервью, что проверено, путь глазами владельца, таблица находок с доказательствами и рекомендациями, что сохранить, спорные формулировки и порядок работ.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31.md",
+        "docs/homework/07/report.md"
+      ]
+    },
+    {
+      "id": "h7-pr07",
+      "label": "Сдача ДЗ 07",
+      "short": "PR hw-07",
+      "type": "submission",
+      "cluster": "h7",
+      "homework": [
+        "07"
+      ],
+      "x": 1220,
+      "y": 735,
+      "r": 25,
+      "status": "ветка hw-07 · PR",
+      "summary": "Ветка hw-07 форка, папка 07/Konscig: README, report.md, screens/, graphify.html + graph.json; до/после и ссылка на улучшенную версию.",
+      "files": [
+        "07/Konscig/README.md",
+        "07/Konscig/report.md",
+        "07/Konscig/graphify.html"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "product",
+      "target": "commit",
+      "label": "улучшенная версия",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "ux",
+      "target": "h7-report",
+      "label": "отчёт 31.12.2026",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-method",
+      "target": "h7-report",
+      "label": "как проверяли",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p0",
+      "label": "P0",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p1",
+      "label": "P1",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p1-consent",
+      "label": "P1",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p1-pending",
+      "label": "P1",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p1-zoom",
+      "label": "P1",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p2",
+      "label": "P2",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-p3",
+      "label": "P3",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p0",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p1",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p1-consent",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p1-pending",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p1-zoom",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p2",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-p3",
+      "target": "h7-fixes",
+      "label": "исправлено",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-fixes",
+      "target": "h7-reverify",
+      "label": "проверка исправлений",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-reverify",
+      "target": "verification",
+      "label": "e2e и фиксы",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-report",
+      "target": "h7-pr07",
+      "label": "в сдаче ДЗ 07",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h7-fixes",
+      "target": "h7-pr07",
+      "label": "ссылка на версию",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "commit",
+      "target": "h7-pr07",
+      "label": "точная версия",
+      "kind": "EXTRACTED"
+    }
+  ]
+}

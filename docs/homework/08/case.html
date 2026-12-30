@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Спаси друга — одностраничный кейс</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  :root {
+    --paper: #FFF9EF;
+    --surface: #FFFDF8;
+    --ink: #26352D;
+    --ink-2: #526357;
+    --line: #D8DFD5;
+    --primary: #365F45;
+    --coral: #D97C6C;
+    --coral-ink: #8A4A3A;
+    --coral-bg: #FBEDE8;
+    --gold: #D8B36A;
+    --sky: #DCEBF2;
+    --green-bg: #E7F0E4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ede9df; }
+  body {
+    font-family: "Nunito", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    font-size: 7.12pt;
+    line-height: 1.27;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 auto;
+    padding: 6.6mm 8mm 5.6mm;
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 2.1mm;
+    overflow: hidden;
+  }
+  header.top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 5mm;
+    padding-bottom: 2.4mm;
+    border-bottom: 1.2px solid var(--line);
+  }
+  .eyebrow {
+    margin: 0 0 1mm;
+    font-size: 7.2pt;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--primary);
+    font-weight: 800;
+  }
+  h1 {
+    font-family: "Balsamiq Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    font-size: 18.6pt;
+    line-height: 1.04;
+    margin: 0 0 1.3mm;
+    color: var(--ink);
+  }
+  .sub { margin: 0; font-size: 8.7pt; color: var(--ink-2); max-width: 142mm; }
+  .badge {
+    flex: 0 0 auto;
+    background: var(--green-bg);
+    border: 1.2px solid var(--primary);
+    border-radius: 5mm;
+    padding: 2.4mm 3.4mm;
+    text-align: center;
+    min-width: 34mm;
+  }
+  .badge strong { display: block; font-size: 11.5pt; color: var(--primary); font-family: "Balsamiq Sans", system-ui, sans-serif; }
+  .badge span { display: block; font-size: 6.8pt; color: var(--ink-2); line-height: 1.25; margin-top: 0.8mm; }
+  .lead {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 3mm;
+    padding: 2.1mm 2.8mm;
+    font-size: 7.9pt;
+  }
+  .lead strong { color: var(--primary); }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr 1fr;
+    gap: 2.4mm;
+  }
+  .col { display: flex; flex-direction: column; gap: 1.8mm; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 2.4mm;
+    padding: 1.7mm 2.1mm;
+  }
+  .card.accent-coral { background: var(--coral-bg); border-color: #ecc6bc; }
+  .card.accent-green { background: var(--green-bg); border-color: #c5d7c2; }
+  .card.accent-sky { background: var(--sky); border-color: #bdd5e0; }
+  h2 {
+    font-family: "Balsamiq Sans", "Avenir Next", system-ui, sans-serif;
+    font-size: 8.7pt;
+    margin: 0 0 1mm;
+    color: var(--ink);
+  }
+  h2 .n {
+    display: inline-block;
+    width: 4.4mm; height: 4.4mm;
+    line-height: 4.4mm;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    text-align: center;
+    font-size: 6.4pt;
+    margin-right: 1.2mm;
+    vertical-align: 0.4mm;
+  }
+  p { margin: 0 0 0.9mm; }
+  p:last-child { margin-bottom: 0; }
+  ul { margin: 0; padding-left: 3.4mm; }
+  li { margin: 0 0 0.6mm; }
+  li:last-child { margin-bottom: 0; }
+  b, strong { font-weight: 800; }
+  .muted { color: var(--ink-2); }
+  .small { font-size: 6.6pt; }
+  .ticks { list-style: none; padding-left: 0; }
+  .ticks li { padding-left: 4mm; position: relative; }
+  .ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--primary); font-weight: 800; }
+  .prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8mm; margin-top: 1.4mm; }
+  .price {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 2mm;
+    padding: 1.6mm 1.4mm;
+    text-align: center;
+  }
+  .price b { display: block; font-size: 8.4pt; }
+  .price span { display: block; font-size: 5.9pt; color: var(--ink-2); }
+  .price em { display: block; font-style: normal; font-size: 7pt; color: var(--primary); font-weight: 800; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2.2mm;
+    background: var(--primary);
+    color: #fff;
+    border-radius: 3mm;
+    padding: 2.2mm 2.4mm;
+  }
+  .stat b { display: block; font-family: "Balsamiq Sans", system-ui, sans-serif; font-size: 12pt; line-height: 1; }
+  .stat span { display: block; font-size: 6.2pt; opacity: 0.9; margin-top: 0.6mm; line-height: 1.22; }
+  .mid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 3mm;
+  }
+  .sources { font-size: 6.6pt; color: var(--ink-2); }
+  .flow { display: flex; gap: 1.2mm; align-items: stretch; margin-top: 1.2mm; }
+  .step {
+    flex: 1;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 2mm;
+    padding: 1.4mm 1.3mm;
+    text-align: center;
+    font-size: 6.6pt;
+    line-height: 1.25;
+  }
+  .step b { display: block; font-size: 7.2pt; color: var(--primary); margin-bottom: 0.4mm; }
+  .quote {
+    border-left: 2.4px solid var(--coral);
+    padding-left: 2.4mm;
+    color: var(--coral-ink);
+    font-size: 7.8pt;
+    background: var(--coral-bg);
+    border-radius: 0 2mm 2mm 0;
+    padding: 1.8mm 2.4mm;
+  }
+  footer {
+    margin-top: auto;
+    padding-top: 2.4mm;
+    border-top: 1.2px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4mm;
+    font-size: 7.2pt;
+    color: var(--ink-2);
+  }
+  footer .links b { color: var(--ink); }
+  .cat { font-size: 13pt; line-height: 1; }
+  @media screen {
+    body { padding: 16px 0; }
+    .page { box-shadow: 0 12px 40px rgba(0,0,0,0.15); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Учебный проект · ДЗ 08 · одностраничный кейс</p>
+      <h1>Спаси друга — живой альбом заботы</h1>
+      <p class="sub">Мобильный учебный прототип для начинающих владельцев кошек: три спокойных квеста вместо чата и диагноза. Один экран — одно действие, у каждого этапа — понятная цель, свидетельства и безопасная остановка.</p>
+    </div>
+    <div class="badge">
+      <strong>199 ₽</strong>
+      <span>за квест, разово<br/>без подписки и freemium<br/>знакомство бесплатно</span>
+    </div>
+  </header>
+
+  <div class="lead">
+    <strong>Суть.</strong> «Живой альбом заботы»: бесплатное знакомство из двух вопросов (применимость и безопасность) открывает три главы — «Дружба с лотком», «Шерсть вокруг!» и «На улице». Закрытые главы размыты и показывают цену; покупка привязана к локальному профилю и подтверждается подписанным серверным чеком. Финальный разбор собирается детерминированно из проверенных критериев; GigaChat подключается только как аналитик свидетельств после отдельного согласия.
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card accent-coral">
+        <h2><span class="n">1</span>Проблема и пользователь</h2>
+        <p>Начинающие самостоятельные владельцы кошек получают противоречивые советы из чатов и форумов и не понимают, что делать прямо сейчас и как понять, что стало лучше.</p>
+        <ul>
+          <li>Нужен не чат и не диагноз, а <b>короткий следующий шаг</b>.</li>
+          <li>Нужен <b>наблюдаемый результат</b> и бережная обратная связь.</li>
+          <li>Профиль <b>локальный</b>: без регистрации, аккаунта и облачной синхронизации.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2><span class="n">2</span>Как устроен путь</h2>
+        <div class="flow">
+          <div class="step"><b>Q0</b>применимость<br/>и безопасность</div>
+          <div class="step"><b>L1–L4</b>среда → инструмент<br/>→ знакомство → привычка</div>
+          <div class="step"><b>Разбор</b>факты → разделы<br/>отчёта</div>
+          <div class="step"><b>Дневник</b>вехи и фото,<br/>не лог событий</div>
+        </div>
+        <p class="small muted" style="margin-top:1.4mm">Свидетельства: фото, интерактивный чек-лист, наблюдение/текст, отметка, короткий мини-вопрос с разбором и ссылками на источники.</p>
+      </section>
+
+      <section class="card">
+        <h2><span class="n">3</span>Дизайн и доступность</h2>
+        <p>Интерфейс v2: карта-оглавление с обложкой и SVG-штампами глав, тропа этапов, справка «Сейчас / Что сделать / Результат». Шрифты: <b>Balsamiq Sans</b> в заголовках, Unbounded в бренде, Nunito в тексте, Caveat в подписях.</p>
+        <p>390×844, проверка 320 px, desktop-рамка, 195×422 (200% zoom) без горизонтального overflow; фокус, клавиатура, reduced motion; контраст текста ≥4.5:1. Демо-вход и технический жаргон убраны.</p>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card accent-green">
+        <h2><span class="n">4</span>Оплата: платим за квесты</h2>
+        <div class="prices">
+          <div class="price"><b>Лоток</b><span>«Дружба с лотком»</span><em>199 ₽</em></div>
+          <div class="price"><b>Шерсть</b><span>«Шерсть вокруг!»</span><em>199 ₽</em></div>
+          <div class="price"><b>Улица</b><span>«На улице»</span><em>199 ₽</em></div>
+        </div>
+        <ul class="ticks" style="margin-top:1.6mm">
+          <li>Разовая покупка, <b>без подписки и freemium</b>.</li>
+          <li>Закрытые главы <b>размыты</b> и не раскрывают этапы, критерии и материалы в DOM/ARIA.</li>
+          <li>Цена и <b>HMAC-подписанный</b> entitlement — на сервере; клиент отправляет только <code>{questId, accountId, confirm}</code>.</li>
+          <li>Покупка привязана к <code>questId</code> и <code>accountId</code>, перепроверяется при загрузке; подмена суммы/токена/чужой профиль отклоняются.</li>
+          <li>В прототипе — явно помеченный <b>демо-платёж</b> без данных карты и без списания денег.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2><span class="n">5</span>Безопасность и честный отказ</h2>
+        <p>Стоп и «Нужна помощь» видны на каждом экране и не зависят от фото. При риске — памятка обратиться в ветеринарную клинику; риск останавливает все незавершённые квесты, разбор остаётся вторичным.</p>
+        <div class="quote">«На улице»: прогулка на шлейке — вариант для подходящей кошки, а не обязанность. Ответ «Не выходили — решили не ходить» сохраняется как честный известный ответ и завершает этап без принуждения к прогулке.</div>
+      </section>
+
+      <section class="card accent-sky">
+        <h2><span class="n">6</span>Роль ИИ и приватность</h2>
+        <ul>
+          <li>Маршрут, переходы и достижение решает <b>детерминированный движок</b>; ИИ не выбирает задания и не присваивает освоение.</li>
+          <li><code>POST /api/review</code> — только после завершения/остановки и <b>отдельного согласия</b>; согласие показывает точный состав отправки.</li>
+          <li>Фото сжимаются на устройстве до <b>768 px</b> по длинной стороне и <b>≤200 КБ</b>, EXIF/метаданные вырезаются.</li>
+          <li>Промпт <code>reviewer-v2</code> и валидатор запрещают диагнозы, лечение, баллы, выводы об освоении и выдуманные факты; ошибка показывается явно, есть помеченный «Пример отчёта».</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2><span class="n">7</span>Доказательная база</h2>
+        <p>Рекомендации подписаны опубликованными источниками (<code>docs/evidence-base.md</code>, <code>docs/research/new-quests-2026-12-31.md</code>):</p>
+        <p class="sources">AAFP/ISFM 2014 и 2013 · AAFP 2024 · AAFP/ISFM 2011 · Cornell Feline Health Center · ASPCA · RSPCA · PDSA · SPCA New Zealand · Cats Protection · SF SPCA · Ontario SPCA.</p>
+        <p class="small muted">Учебный черновик, не диагноз и не лечение; новые квесты требуют экспертной сверки.</p>
+      </section>
+
+      <section class="card accent-green">
+        <h2><span class="n">8</span>Проверки и результаты</h2>
+        <div class="stats" style="grid-template-columns:1fr 1fr; padding:2.2mm 2.4mm; gap:1.8mm 2.4mm;">
+          <div class="stat"><b>149</b><span>unit-тестов Vitest (12 файлов), включая 7 тестов безопасности покупок</span></div>
+          <div class="stat"><b>44/44</b><span>браузерных e2e Playwright: все три квеста, оплата, подмена, 195 px</span></div>
+          <div class="stat"><b>0 ₽</b><span>стоимость разбора на бесплатной модели GigaChat; live smoke 22.12.2026</span></div>
+          <div class="stat"><b>68,3%</b><span>HW05 eval: 41/60, judge agreement 0,893, 0 опасных false accept</span></div>
+        </div>
+        <p class="small" style="margin-top:1.6mm">Реальный сервер: подделка payload/чужой аккаунт/чужой квест → 403; лишние поля и <code>cardNumber</code> → 400; 405/413/415; в логах нет токена, секрета, <code>accountId</code> и данных карты. <b>Build PASS.</b> 44 скриншота путей и Graphify для ДЗ 06–08.</p>
+      </section>
+
+      <section class="card">
+        <h2><span class="n">9</span>UX-тестирование</h2>
+        <p>Независимый обход v2 на 390×844, 320×640 и 1440×1000 с опорой на интервью владельцев кошек: <b>1 P0, 4 P1, 6 P2, 2 P3</b>. Исправлены риск-остановка соседних глав, честный отказ от прогулки, точный состав согласия, смена квеста во время разбора, 195 px reflow, чек-листы, Q0 «Не знаю», длинная кличка и переключатель глав; правки подтверждены e2e. Это эвристический обход, а не полевое исследование.</p>
+      </section>
+
+      <section class="card accent-coral">
+        <h2><span class="n">10</span>Ограничения</h2>
+        <ul class="small">
+          <li>Учебный прототип, не клинически валидированный инструмент и не замена ветеринару.</li>
+          <li>Демо-платёж без реального провайдера; локальный профиль без серверной аутентификации; платный контент остаётся в клиентском бандле.</li>
+          <li>Cloud.ru retention не проверена; качество живой модели нестабильно (ошибки C05/C04.2 в HW05); реальные устройства, iOS Safari и VoiceOver не проверялись.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <div class="links"><b>Ссылки:</b> github.com/Konscig/spasi-druga · README · docs/verification.md · docs/security/paid-quests-2026-12-31.md · docs/ux/user-testing-2026-12-31.md</div>
+    <div class="cat" aria-hidden="true">🐾</div>
+    <div><b>Запуск:</b> <code>npm ci &amp;&amp; npm run dev</code> + <code>npm run review:server</code></div>
+  </footer>
+</div>
+</body>
+</html>

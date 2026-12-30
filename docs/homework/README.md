@@ -1,14 +1,17 @@
-# Материалы для сдачи ДЗ 03–05
+# Материалы для сдачи ДЗ 03–08
 
-Папки для загрузки в репозиторий курса (`03/Konscig/`, `04/Konscig/`, `05/Konscig/`). В каждой — краткий README по факту со скринами-доказательствами и интерактивный Graphify-предпросмотр графа знаний (`graphify.html` + `graph.json`).
+Папки для загрузки в репозиторий курса (`03/Konscig/` … `08/Konscig/`). В каждой — краткий README по факту со скринами-доказательствами и интерактивный Graphify-предпросмотр графа знаний (`graphify.html` + `graph.json`).
 
 | ДЗ | README | Интерактивный граф | Что сдаём по таблице курса |
 | --- | --- | --- | --- |
 | 03 | [`03/README.md`](03/README.md) | [`03/graphify.html`](03/graphify.html) | Интерфейс, в котором можно пройти основной сценарий на учебных данных |
 | 04 | [`04/README.md`](04/README.md) | [`04/graphify.html`](04/graphify.html) | Прототип со сквозным сценарием от ввода пользователя до результата обработки с ИИ |
 | 05 | [`05/README.md`](05/README.md) | [`05/graphify.html`](05/graphify.html) | Набор проверок, найденные проблемы, замеры времени и расходов |
+| 06 | [`06/README.md`](06/README.md) | [`06/graphify.html`](06/graphify.html) | Доработанная версия прототипа и результаты повторных проверок |
+| 07 | [`07/README.md`](07/README.md) | [`07/graphify.html`](07/graphify.html) | Пользовательское тестирование и улучшенная версия продукта |
+| 08 | [`08/README.md`](08/README.md) | [`08/graphify.html`](08/graphify.html) | Финальная работа: демопрезентация, одностраничный кейс, запуск и ссылки |
 
-Обзорный граф сразу по трём домашним работам — [`graphify/graph.html`](graphify/graph.html), отчёт — [`graphify/GRAPH_REPORT.md`](graphify/GRAPH_REPORT.md), wiki-заготовки — [`graphify/wiki/`](graphify/wiki/).
+Обзорный граф сразу по трём домашним работам 03–05 — [`graphify/graph.html`](graphify/graph.html), отчёт — [`graphify/GRAPH_REPORT.md`](graphify/GRAPH_REPORT.md), wiki-заготовки — [`graphify/wiki/`](graphify/wiki/). Графы ДЗ 06–08 — отдельные `graphify.html` в папках `06/`, `07/`, `08/`.
 
 ## Как закинуть в папку курса
 

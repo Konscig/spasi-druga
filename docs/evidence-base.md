@@ -72,3 +72,50 @@
 - Это не заменяет индивидуальную консультацию ветеринара: фото не подтверждает шум, регулярность, боль или заболевание; при тревожных признаках безопасная остановка и обращение к врачу важнее квеста и ревью.
 - Источники не дают «баллов» и критериев освоения навыка; достижение по-прежнему не присваивается ИИ и не выводится из фото.
 - Политика хранения данных Cloud.ru и качество распознавания GigaChat требуют отдельной проверки; ссылки на источники не являются гарантией точности ответа модели.
+
+---
+
+# Доказательная база квестов «Шерсть вокруг!» и «На улице»
+
+Дата сверки источников: 2026-12-31. Полные выписки, цитаты и спорные места — в [`docs/research/new-quests-2026-12-31.md`](research/new-quests-2026-12-31.md). Это учебная выжимка из открытых источников, а не диагноз, лечение или индивидуальная консультация ветеринара.
+
+## «Шерсть вокруг!» — источники и ключевые положения
+
+| Ключ | Источник | URL |
+| --- | --- | --- |
+| `aspca-grooming` | ASPCA, Cat Grooming Tips | https://www.aspca.org/pet-care/cat-care/cat-grooming-tips |
+| `rspca-grooming` | RSPCA UK, Grooming your cat | https://www.rspca.org.uk/adviceandwelfare/pets/cats/health/grooming |
+| `pdsa-cat-health` | PDSA, Your cat's health (Grooming your cat) | https://www.pdsa.org.uk/pet-help-and-advice/looking-after-your-pet/kittens-cats/cat-health |
+| `cornell-hairy-dilemma` | Cornell Feline Health Center, A Hairy Dilemma | https://www.vet.cornell.edu/departments-centers-and-institutes/cornell-feline-health-center/health-information/feline-health-topics/hairy-dilemma |
+| `cornell-older-cats` | Cornell Feline Health Center, Loving Care for Older Cats | https://www.vet.cornell.edu/departments-centers-and-institutes/cornell-feline-health-center/health-information/feline-health-topics/loving-care-older-cats |
+
+- Регулярное расчёсывание убирает грязь, отмершую шерсть и кожу, снижает риск колтунов и проглоченной шерсти, помогает заметить изменения кожи и шерсти (ASPCA; RSPCA; Cornell).
+- Инструмент подбирают под тип шерсти: длинношёрстным — гребень с широкими зубьями и сликер, короткошёрстным — мягкая щётка, металлический гребень или рукавица (RSPCA; PDSA; ASPCA).
+- Сессии короткие и регулярные, с похвалой и угощением; при подёргивании хвостом, прижатых ушах, рычании или шипении сессию заканчивают (RSPCA; PDSA).
+- Колтуны не вырезают ножницами — есть риск порезать кожу; для этого используют специальный гребень (RSPCA; ASPCA).
+- Ориентиры частоты различаются: длинношёрстные — примерно ежедневно (PDSA; Cornell), короткошёрстные — регулярно, 1–2 раза в неделю (PDSA; RSPCA; ASPCA). Это учебный ориентир, а не экспертный порог.
+- Залысины, заметная потеря шерсти, ранки, покраснения, зуд, беспокойство, внезапное прекращение груминга, сохраняющиеся колтуны — повод показать кошку ветеринару (ASPCA; RSPCA; PDSA; Cornell). Медицинские назначения в квесте не даются.
+
+## «На улице» — источники и ключевые положения
+
+Фокус квеста — контролируемый выход на улицу в кошачьей шлейке и на лёгком поводке после обучения дома; переноска — безопасное убежище и транспорт. PDSA и Cats Protection не рекомендуют прогулки на поводке большинству кошек: прогулка — вариант для подходящей кошки, а не обязанность.
+
+| Ключ | Источник | URL |
+| --- | --- | --- |
+| `aafp-isfm-2013` | AAFP/ISFM Feline Environmental Needs Guidelines (2013) | https://pmc.ncbi.nlm.nih.gov/articles/PMC11383066/ |
+| `aafp-2024-outdoor` | AAFP 2024 indoor/outdoor lifestyle position statement | https://pmc.ncbi.nlm.nih.gov/articles/PMC10911301/ |
+| `spca-nz-harness` | SPCA New Zealand, Cats in Harnesses and on Leashes | https://www.spca.nz/advice-and-welfare/article/cats-in-harness-on-leashes |
+| `pdsa-lead-walk` | PDSA, Walking a cat on a lead – is it a good idea? (24.10.2024) | https://pdsa.org.uk/what-we-do/blog/walking-a-cat-on-a-lead-is-it-a-good-idea |
+| `cats-protection-leash` | Cats Protection, Should I walk my cat on a harness and lead? (11.01.2024) | https://cats.org.uk/cats-blog/should-i-walk-my-cat-on-a-harness-and-lead |
+| `sf-spca-leash` | San Francisco SPCA, Leash Training (Cats) | https://sfspca.org/resource/leash-training |
+| `ontario-spca-leash` | Ontario SPCA, How to teach your cat to walk on a leash (24.11.2023) | https://ontariospca.ca/blog/how-to-teach-your-cat-to-walk-on-a-leash |
+| `aafp-isfm-2011-handling` | AAFP/ISFM Feline-Friendly Handling Guidelines (2011) | https://pmc.ncbi.nlm.nih.gov/articles/PMC11107994/ |
+
+- Контролируемый доступ на улицу (вольер, безопасный двор, прогулка на шлейке и поводке) снижает уличные риски; безопасность — главный приоритет, доступ только днём (AAFP 2024; AAFP/ISFM 2013).
+- Шлейка именно для кошек; поводок крепится к шлейке, а не к ошейнику; между шлейкой и телом проходят два пальца (PDSA; SPCA NZ; SF SPCA; Ontario SPCA; Cats Protection).
+- Обучение начинается дома, маленькими шагами, с угощением и похвалой; при страхе или дискомфорте — шаг назад или остановка (SF SPCA; Ontario SPCA; SPCA NZ; PDSA; Cats Protection).
+- На улице только под присмотром, на шлейке и поводке, в тихом знакомом месте вдали от дорог, собак и других кошек; поводок свободный, кошка сама выбирает темп; не оставлять одну и не привязывать (SF SPCA; Ontario SPCA; PDSA; Cats Protection; SPCA NZ).
+- Прививки и микрочип/адресник — до выхода на улицу, конкретные сроки обсуждаются с ветеринаром; шлейка не гарантирует от побега (SF SPCA; PDSA; SPCA NZ; AAFP 2024).
+- Замирание, приседание, дрожь, прижатые уши, попытки вырваться — сигналы дискомфорта; прогулка прекращается, кошку возвращают домой (SF SPCA; Ontario SPCA; SPCA NZ; AAFP/ISFM 2011).
+- Если прогулка не подходит — это нормальный результат; альтернативы: окно, игры дома, катио, безопасный огороженный двор, приучение к переноске (PDSA; Cats Protection; AAFP/ISFM 2013, 2011).
+- Стартовые ориентиры длительности (3–5 минут — Ontario SPCA; 5–10 минут — Cats Protection; шлейка 5+ минут перед поводком — Ontario SPCA) — учебные ориентиры, а не критерии освоения; правила движка остаются `null`.

@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Спаси друга — демопрезентация</title>
+<style>
+  @page { size: 338.7mm 190.5mm; margin: 0; }
+  :root {
+    --paper: #FFF9EF;
+    --surface: #FFFDF8;
+    --ink: #26352D;
+    --ink-2: #526357;
+    --line: #D8DFD5;
+    --primary: #365F45;
+    --primary-2: #2C513A;
+    --green-bg: #E7F0E4;
+    --coral: #D97C6C;
+    --coral-ink: #8A4A3A;
+    --coral-bg: #FBEDE8;
+    --gold: #D8B36A;
+    --sky: #DCEBF2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ded9cd; }
+  body {
+    font-family: "Nunito", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .slide {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    padding: 54px 64px 46px;
+    background: var(--paper);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    margin: 0 auto 22px;
+  }
+  @media print {
+    html, body { background: none; }
+    .slide { width: 338.7mm; height: 190.5mm; margin: 0; page-break-after: always; padding: 14.3mm 17mm 12.2mm; }
+    .slide:last-child { page-break-after: auto; }
+  }
+  .kicker {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin: 0 0 10px;
+  }
+  h1, h2, h3 { font-family: "Balsamiq Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif; margin: 0; }
+  h1 { font-size: 58px; line-height: 1.02; letter-spacing: -0.01em; }
+  h2 { font-size: 40px; line-height: 1.08; margin-bottom: 18px; }
+  h3 { font-size: 21px; line-height: 1.15; margin-bottom: 8px; }
+  p { margin: 0 0 10px; font-size: 19px; line-height: 1.4; }
+  .lead { font-size: 22px; line-height: 1.38; color: var(--ink-2); }
+  .muted { color: var(--ink-2); }
+  .row { display: flex; gap: 26px; flex: 1; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .card {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 22px;
+    padding: 22px 24px;
+  }
+  .card.green { background: var(--green-bg); border-color: #c5d7c2; }
+  .card.coral { background: var(--coral-bg); border-color: #ecc6bc; }
+  .card.sky { background: var(--sky); border-color: #bdd5e0; }
+  .card.dark { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .card.dark .muted { color: #d8e6dc; }
+  .num {
+    display: inline-flex;
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 16px;
+    margin-right: 10px;
+    flex: 0 0 auto;
+  }
+  .card.dark .num { background: #fff; color: var(--primary); }
+  .icon { font-size: 30px; line-height: 1; margin-bottom: 8px; display: block; }
+  .bullets { margin: 0; padding-left: 22px; font-size: 19px; line-height: 1.42; }
+  .bullets li { margin-bottom: 9px; }
+  .bullets.tight li { margin-bottom: 5px; font-size: 17.5px; }
+  .ticks { list-style: none; padding-left: 0; margin: 0; font-size: 18.5px; line-height: 1.4; }
+  .ticks li { padding-left: 28px; position: relative; margin-bottom: 8px; }
+  .ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--primary); font-weight: 800; }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.88em;
+    background: #eef2ea;
+    border-radius: 6px;
+    padding: 1px 6px;
+  }
+  .shot {
+    border-radius: 22px;
+    border: 2px solid var(--line);
+    background: #fff;
+    overflow: hidden;
+    box-shadow: 0 10px 26px rgba(38, 53, 45, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  .phone-shot { width: 252px; height: 520px; flex: 0 0 auto; }
+  .phone-shot img { object-fit: contain; object-position: center; }
+  .shot-frame { border-radius: 30px; border: 3px solid var(--line); box-shadow: 0 12px 30px rgba(38,53,45,0.14); overflow: hidden; background: #fff; }
+  .shot-frame { display: flex; align-items: center; justify-content: center; }
+  .shot-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    padding: 7px 14px;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--primary);
+  }
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 14px;
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  .brand { font-family: "Unbounded", "Avenir Next", system-ui, sans-serif; font-weight: 700; color: var(--primary); }
+  .price-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .price-card { background: var(--paper); border: 1.5px solid var(--line); border-radius: 18px; padding: 10px 10px; text-align: center; }
+  .price-card b { display: block; font-size: 17px; font-family: "Balsamiq Sans", system-ui, sans-serif; }
+  .price-card span { display: block; font-size: 13.5px; color: var(--ink-2); margin-top: 2px; }
+  .price-card em { display: block; font-style: normal; color: var(--primary); font-weight: 800; font-size: 19px; margin-top: 5px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .stat { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px 22px; }
+  .stat b { display: block; font-family: "Balsamiq Sans", system-ui, sans-serif; font-size: 38px; line-height: 1; color: var(--primary); }
+  .stat span { display: block; font-size: 15px; line-height: 1.33; margin-top: 8px; color: var(--ink-2); }
+  .flow { display: flex; gap: 12px; align-items: stretch; }
+  .flow .step { flex: 1; background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 10px 10px; font-size: 14.5px; line-height: 1.28; text-align: center; }
+  .flow .step b { display: block; font-size: 16px; color: var(--primary); margin-bottom: 4px; }
+  .quote { border-left: 5px solid var(--coral); background: var(--coral-bg); color: var(--coral-ink); border-radius: 0 18px 18px 0; padding: 16px 20px; font-size: 18px; line-height: 1.4; }
+  .title-art {
+    width: 430px; height: 520px; border-radius: 40px; background: var(--green-bg); border: 2px solid #c5d7c2;
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto; position: relative; overflow: hidden;
+  }
+  .title-art svg { width: 360px; height: 360px; }
+  .paw-bg { position: absolute; right: -38px; bottom: -44px; font-size: 220px; opacity: 0.14; transform: rotate(-14deg); }
+  .slide.no-pad { padding: 0; }
+</style>
+</head>
+<body>
+
+<section class="slide" id="s1">
+  <p class="kicker">Учебный проект · ДЗ 08 · демопрезентация · 31.12.2026</p>
+  <div class="row" style="align-items:center; margin-top:6px;">
+    <div class="col" style="flex:1; gap:22px;">
+      <h1>спаси друга<br/><span style="color:var(--primary)">живой альбом заботы</span></h1>
+      <p class="lead" style="max-width:620px;">Три спокойных квеста о кошке вместо чата и диагноза. Один экран — одно действие, понятная цель, свидетельства и безопасная остановка.</p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <span class="pill">199 ₽ за квест</span>
+        <span class="pill">без подписки</span>
+        <span class="pill">GigaChat только после согласия</span>
+      </div>
+      <p style="font-size:17px; margin-top:10px;" class="muted">Работающий прототип · e2e 44/44 · 149 unit-тестов · 44 скриншота · Graphify</p>
+    </div>
+    <div class="title-art">
+      <span class="paw-bg" aria-hidden="true">🐾</span>
+      <svg viewBox="0 0 360 360" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M40 300V190c0-80 62-142 140-142s140 62 140 142v110" stroke="#365F45" stroke-width="7" stroke-dasharray="3 14" stroke-linecap="round"/>
+        <ellipse cx="180" cy="305" rx="118" ry="16" fill="#365F45" opacity="0.14"/>
+        <path d="M104 188 96 104l62 40a104 104 0 0 1 44 0l62-40-8 84" fill="#FFFDF8" stroke="#26352D" stroke-width="7" stroke-linejoin="round"/>
+        <ellipse cx="180" cy="206" rx="84" ry="74" fill="#FFFDF8" stroke="#26352D" stroke-width="7"/>
+        <path d="M150 188c8-10 20-10 28 0M210 188c-8-10-20-10-28 0" stroke="#26352D" stroke-width="7" stroke-linecap="round"/>
+        <path d="M174 214c4 4 8 4 12 0" stroke="#D97C6C" stroke-width="6" stroke-linecap="round"/>
+        <path d="M180 222v10c0 8-10 12-18 8M180 232c0 8 10 12 18 8" stroke="#26352D" stroke-width="5" stroke-linecap="round"/>
+        <path d="M70 258c14-30 16-54 8-72M66 230c12 2 22 10 26 22M290 258c-14-30-16-54-8-72M294 230c-12 2-22 10-26 22" stroke="#597A61" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="92" cy="96" r="6" fill="#D8B36A"/><circle cx="286" cy="120" r="8" fill="#D8B36A"/><path d="M300 74v20M290 84h20" stroke="#D97C6C" stroke-width="5" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>github.com/Konscig/spasi-druga</span></div>
+</section>
+
+<section class="slide" id="s2">
+  <p class="kicker">01 · Проблема и пользователь</p>
+  <h2>Советов много, а что делать сейчас — непонятно</h2>
+  <div class="row">
+    <div class="col" style="flex:1.15;">
+      <div class="quote">«В чатах пишут разное: один советует срочно менять лоток, другой — подождать. Я не понимаю, что делать прямо сейчас и как понять, что стало лучше».</div>
+      <div class="card">
+        <h3>Начинающий самостоятельный владелец кошки</h3>
+        <ul class="bullets tight">
+          <li>Нужен <b>короткий следующий шаг</b>, а не чат и не диагноз.</li>
+          <li>Нужен <b>наблюдаемый результат</b>: фото, чек-лист, отметка, наблюдение.</li>
+          <li>Нужна <b>бережная остановка</b>: при тревожных признаках — к ветеринару, без давления прогрессом.</li>
+          <li>Личные данные — <b>локально</b>: без регистрации, аккаунта и синхронизации.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="col" style="flex:0.85; align-items:center; justify-content:center;">
+      <div class="shot-frame" style="width:300px;"><img src="screens/01-map-new.png" alt="Карта заботы: знакомство и три главы" /></div>
+      <p class="muted" style="font-size:14px; margin-top:10px; text-align:center;">Карта заботы: знакомство и три главы</p>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Проблема · пользователь · контекст</span></div>
+</section>
+
+<section class="slide" id="s3" style="padding-top:44px; padding-bottom:36px;">
+  <p class="kicker">02 · Решение</p>
+  <h2 style="font-size:36px; margin-bottom:12px;">Один экран — одно действие. Три спокойных квеста</h2>
+  <div class="row">
+    <div class="col" style="flex:1.1;">
+      <div class="card green" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Знакомство бесплатно — два вопроса</h3>
+        <p class="muted" style="font-size:15.5px; margin:0;">Применимость (профилактика или уже есть тревожные признаки) и безопасность. Необязательные поля можно пропустить; при риске маршрут останавливается без заданий и фото.</p>
+      </div>
+      <div class="price-row">
+        <div class="price-card"><b>Дружба с лотком</b><span>среда, лоток, привычка</span><em>199 ₽</em></div>
+        <div class="price-card"><b>Шерсть вокруг!</b><span>осмотр, расчёска, сессия</span><em>199 ₽</em></div>
+        <div class="price-card"><b>На улице</b><span>дом, шлейка, первый выход</span><em>199 ₽</em></div>
+      </div>
+      <div class="flow">
+        <div class="step"><b>L1</b>среда и подготовка</div>
+        <div class="step"><b>L2</b>инструмент и экипировка</div>
+        <div class="step"><b>L3</b>бережное первое знакомство</div>
+        <div class="step"><b>L4</b>привычка и наблюдение</div>
+      </div>
+      <p style="font-size:15.5px; margin:0;" class="muted">Свидетельства: фото, интерактивный чек-лист, наблюдение, отметка, короткий мини-вопрос с разбором и источниками. Без баллов, диагнозов и лечения.</p>
+    </div>
+    <div class="col" style="flex:0.9; flex-direction:row; gap:16px; align-items:center; justify-content:center;">
+      <div class="shot-frame" style="width:230px;"><img src="screens/04-map-locked.png" alt="Карта с размытыми закрытыми главами" /></div>
+      <div class="shot-frame" style="width:230px;"><img src="screens/22-map-three-owned.png" alt="Карта с купленными главами" /></div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Решение · три квеста · L1–L4</span></div>
+</section>
+
+<section class="slide" id="s4" style="padding-top:44px; padding-bottom:38px;">
+  <p class="kicker">03 · Оплата</p>
+  <h2 style="font-size:35px; margin-bottom:12px;">199 ₽ за квест, разово — без подписки и freemium</h2>
+  <div class="row">
+    <div class="col" style="flex:1.12;">
+      <div class="card coral" style="padding:18px 20px;">
+        <ul class="ticks" style="font-size:16px; line-height:1.34;">
+          <li><b>Знакомство бесплатно</b>; каждая из трёх глав — разовая покупка <b>199 ₽</b>.</li>
+          <li>Закрытые главы <b>размыты</b>: в DOM и ARIA нет этапов, критериев и материалов — только название и цена.</li>
+          <li>Клиент отправляет только <code>{questId, accountId, confirm}</code>; цену и <b>HMAC-подписанный чек</b> формирует сервер.</li>
+          <li>Чек привязан к <code>questId</code> и <code>accountId</code> и <b>перепроверяется при загрузке</b>; подмена суммы, токена или чужой профиль → доступ закрыт.</li>
+          <li>В прототипе — явно помеченный <b>демо-платёж</b>: данные карты не запрашиваются, деньги не списываются.</li>
+        </ul>
+      </div>
+      <div class="card" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Что уже проверено на реальном сервере</h3>
+        <p style="font-size:15px; margin:0;" class="muted">Каталог 200 (все по 199 ₽) · checkout/verify 200 · подделка payload, чужой аккаунт и чужой квест → 403 · лишние поля и <code>cardNumber</code> → 400 · неизвестный квест → 404 · GET 405 · неверный Content-Type 415 · тело &gt;8 КБ 413. В логах нет токена, секрета, <code>accountId</code> и данных карты.</p>
+      </div>
+    </div>
+    <div class="col" style="flex:0.88; flex-direction:row; gap:14px; align-items:center; justify-content:center;">
+      <div class="shot-frame" style="width:230px; height:490px;"><img src="screens/05-purchase-sheet.png" alt="Экран покупки квеста за 199 ₽" /></div>
+      <div class="col" style="gap:14px; width:200px;">
+        <div class="shot-frame" style="height:238px;"><img src="screens/06-purchase-success.png" alt="Квест открыт после покупки" /></div>
+        <div class="shot-frame" style="height:238px;"><img src="screens/42-purchase-unverified.png" alt="Покупка не подтверждена после подмены токена" /></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>199 ₽ за квест · подписанный чек · перепроверка при загрузке</span></div>
+</section>
+
+<section class="slide" id="s5">
+  <p class="kicker">04 · Безопасность и честный отказ</p>
+  <h2>Стоп виден всегда. Риск важнее прогресса и ИИ</h2>
+  <div class="row">
+    <div class="col" style="flex:1.05;">
+      <div class="card">
+        <ul class="bullets tight">
+          <li><b>«Нужна помощь»</b> и безопасная остановка видны на каждом экране без прокрутки и не зависят от фото.</li>
+          <li>Риск питомца останавливает <b>все незавершённые квесты</b>; на карте — «Остановлен» и «Сначала позаботьтесь о питомце», без практических шагов.</li>
+          <li>В исходе риска главная кнопка — <b>«К карте»</b>, разбор вторичен и подписан «Разбор — по желанию». Не ждём фото, таймер или разбор.</li>
+          <li>«На улице»: прогулка на шлейке — выбор подходящей кошки, а не обязанность (PDSA, Cats Protection).</li>
+          <li>Честный ответ <b>«Не выходили — решили не ходить»</b> сохраняется и завершает этап без принуждения к прогулке.</li>
+        </ul>
+      </div>
+      <div class="quote">При тревожных признаках — обратиться в ветеринарную клинику. Прототип не ставит диагнозы, не назначает лечение и не присваивает освоение навыка по фото.</div>
+    </div>
+    <div class="col" style="flex:0.95; flex-direction:row; gap:16px; align-items:center; justify-content:center;">
+      <div class="shot-frame" style="width:232px;"><img src="screens/43-risk-outcome.png" alt="Исход риск-остановки" /></div>
+      <div class="shot-frame" style="width:232px;"><img src="screens/44-risk-map.png" alt="Карта после риск-остановки" /></div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Безопасность · риск · честный отказ</span></div>
+</section>
+
+<section class="slide" id="s6" style="padding-top:46px; padding-bottom:38px;">
+  <p class="kicker">05 · Разбор и роль ИИ</p>
+  <h2 style="font-size:36px; margin-bottom:12px;">Движок ведёт маршрут. GigaChat — аналитик свидетельств</h2>
+  <div class="row">
+    <div class="col" style="flex:1.05;">
+      <div class="flow" style="margin-bottom:14px;">
+        <div class="step"><b>Q0 + этапы</b>детерминированный движок</div>
+        <div class="step"><b>Согласие</b>точный состав отправки</div>
+        <div class="step"><b>/api/review</b>GigaChat один вызов</div>
+        <div class="step"><b>Валидатор</b>ID, факты, запреты</div>
+        <div class="step"><b>Разбор</b>разделы + источники</div>
+      </div>
+      <div class="card" style="padding:18px 20px;">
+        <ul class="bullets tight" style="font-size:15.5px;">
+          <li>ИИ не выбирает задания, не меняет маршрут и прогресс, не присваивает достижение.</li>
+          <li>Перед отправкой — <b>отдельное согласие</b>: имена фото, этапы, виды записей и тексты; имя, кличка, профиль и дневник не уходят.</li>
+          <li>Фото сжимаются на устройстве до <b>768 px</b> и <b>≤200 КБ</b>, EXIF и метаданные вырезаются.</li>
+          <li>Промпт <code>reviewer-v2</code> и валидатор запрещают диагнозы, лечение, баллы и выдуманные факты; <b>ошибка показывается явно</b>, без незаметной подмены примером.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="col" style="flex:0.95; flex-direction:row; gap:16px; align-items:center; justify-content:center;">
+      <div class="shot-frame" style="width:225px; height:480px;"><img src="screens/32-consent.png" alt="Согласие на отправку разбора" /></div>
+      <div class="shot-frame" style="width:225px; height:480px;"><img src="screens/35-review-report.png" alt="Готовый разбор с разделами и источниками" /></div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Разбор · согласие · приватность · валидатор</span></div>
+</section>
+
+<section class="slide" id="s7" style="padding-top:44px; padding-bottom:38px;">
+  <p class="kicker">06 · Дневник, приватность, дизайн v2</p>
+  <h2 style="font-size:35px; margin-bottom:12px;">Живой альбом заботы: вехи, а не лог событий</h2>
+  <div class="row">
+    <div class="col" style="flex:1.05;">
+      <div class="card" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Дневник — curated-проекция</h3>
+        <p style="font-size:15.5px; margin:0;" class="muted">Значимые вехи, итоги цепочек и репрезентативные фото; повторы агрегируются; технические события не создают карточек. Маршрут и освоение навыка показаны раздельно.</p>
+      </div>
+      <div class="card green" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Приватность по умолчанию</h3>
+        <p style="font-size:15.5px; margin:0;" class="muted">Сессия, фото и покупки — в локальном IndexedDB. В облако уходят только выбранные материалы после согласия. Сброс профиля очищает сессию, фото, покупки и отчёты с явным предупреждением.</p>
+      </div>
+      <div class="card sky" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Интерфейс v2: Balsamiq Sans, Unbounded, Nunito, Caveat</h3>
+        <p style="font-size:15.5px; margin:0;" class="muted">Обложка с котом, карта-оглавление, SVG-штампы глав, тропа, справка «Сейчас / Что сделать / Результат». 390×844, 320 px, desktop-рамка, 195×422 без overflow; фокус, клавиатура, reduced motion; контраст ≥4.5:1.</p>
+      </div>
+    </div>
+    <div class="col" style="flex:0.95; flex-direction:row; gap:16px; align-items:center; justify-content:center;">
+      <div class="shot-frame" style="width:226px; height:480px;"><img src="screens/25-journal.png" alt="Дневник-альбом" /></div>
+      <div class="col" style="gap:14px; width:200px;">
+        <div class="shot-frame" style="height:232px;"><img src="screens/26-map-320.png" alt="Карта на 320 px" /></div>
+        <div class="shot-frame" style="height:232px;"><img src="screens/38-review-example-report.png" alt="Пример отчёта" /></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Дневник · приватность · дизайн v2</span></div>
+</section>
+
+<section class="slide" id="s8" style="padding-top:44px; padding-bottom:36px;">
+  <p class="kicker">07 · Проверки и безопасность</p>
+  <h2 style="font-size:35px; margin-bottom:14px;">Проверяем фактами: 149 unit, 44 e2e, реальный сервер покупок</h2>
+  <div class="row">
+    <div class="col" style="flex:1.05;">
+      <div class="stats">
+        <div class="stat" style="padding:15px 18px;"><b>149</b><span>тестов Vitest в 12 файлах, включая 7 тестов безопасности покупок и миграции AppState</span></div>
+        <div class="stat" style="padding:15px 18px;"><b>44/44</b><span>e2e Playwright: flow, commerce, ui, ux-fixes, storage, visual; 390/320/1440/195</span></div>
+        <div class="stat" style="padding:15px 18px;"><b>0 ₽</b><span>разбор на бесплатной модели GigaChat; live smoke 22.12.2026; HW05 eval 68,3% (41/60), 0 опасных false accept</span></div>
+        <div class="stat" style="padding:15px 18px;"><b>44</b><span>скриншота пользовательских путей + 3 интерактивных Graphify-графа (ДЗ 06–08)</span></div>
+      </div>
+    </div>
+    <div class="col" style="flex:0.95;">
+      <div class="card" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Безопасность оплаты</h3>
+        <ul class="bullets tight" style="font-size:15px;">
+          <li>Цена только на сервере; подделка <code>amountRub</code> и <code>cardNumber</code> → 400.</li>
+          <li>HMAC-SHA256 entitlement, <code>timingSafeEqual</code>; подделка payload/токена → 403.</li>
+          <li>Привязка к <code>questId</code> и <code>accountId</code>; чужой профиль/квест → 403; в браузере — «Покупка не подтверждена».</li>
+          <li>Повторный клик не создаёт второй заказ; при сбое сервера — явная ошибка и ретрай.</li>
+        </ul>
+      </div>
+      <div class="card green" style="padding:16px 20px;">
+        <h3 style="font-size:19px;">Честные ограничения</h3>
+        <p style="font-size:15px; margin:0;" class="muted">Учебный прототип, не клинический инструмент · демо-платёж без реального провайдера · локальный профиль без аутентификации · платный контент в клиентском бандле · retention Cloud.ru не проверена · живая модель ошибается (C05/C04.2).</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Проверки · безопасность · ограничения</span></div>
+</section>
+
+<section class="slide" id="s9">
+  <p class="kicker">08 · Итог и ссылки</p>
+  <h2>Что дальше и где посмотреть</h2>
+  <div class="row">
+    <div class="col" style="flex:1.05;">
+      <div class="card dark">
+        <h3 style="font-size:24px;">Спаси друга · живой альбом заботы</h3>
+        <p style="font-size:19px; margin-bottom:14px;">Три платных квеста по 199 ₽ · бесплатное знакомство · безопасная остановка · разбор GigaChat только после согласия · дневник-альбом · локальные данные.</p>
+        <p style="font-size:17px; margin:0;" class="muted">Следующие шаги: реальный платёжный провайдер и серверные аккаунты, экспертная сверка новых квестов, выдача платного контента с сервера, проверка на реальных устройствах и в iOS Safari.</p>
+      </div>
+      <div class="card">
+        <h3>Проверить за 3 команды</h3>
+        <p style="font-size:17px; margin:0;"><code>npm ci &amp;&amp; npm test &amp;&amp; npm run build</code><br/><code>npm run review:server</code> + <code>npm run dev</code><br/><code>PW_REUSE_EXISTING=1 npm run test:e2e</code></p>
+      </div>
+    </div>
+    <div class="col" style="flex:0.95;">
+      <div class="card green" style="height:100%;">
+        <h3>Материалы ДЗ 08</h3>
+        <ul class="bullets tight" style="font-size:17px;">
+          <li><b>Репозиторий:</b> github.com/Konscig/spasi-druga (версия <code>bc6cefc</code>)</li>
+          <li><b>Демо:</b> <code>docs/homework/08/demo.md</code> · <code>slides.pdf</code></li>
+          <li><b>Кейс:</b> <code>case.md</code> · <code>case.pdf</code></li>
+          <li><b>Проверки:</b> <code>docs/verification.md</code></li>
+          <li><b>Безопасность:</b> <code>docs/security/paid-quests-2026-12-31.md</code></li>
+          <li><b>UX-отчёт:</b> <code>docs/ux/user-testing-2026-12-31.md</code></li>
+          <li><b>Graphify:</b> <code>docs/homework/08/graphify.html</code></li>
+          <li><b>Скриншоты:</b> 44 кадра в <code>screens/</code></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand">спаси друга</span><span>Спасибо! · вопросы — в конце</span></div>
+</section>
+
+</body>
+</html>

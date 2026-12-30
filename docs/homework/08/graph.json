@@ -1,0 +1,461 @@
+{
+  "meta": {
+    "generator": "hand-built preview of graphify-out structure (not a /graphify run)",
+    "homework": "08",
+    "product": "Спаси друга",
+    "sourceCommit": "bc6cefc",
+    "generatedAt": "2026-12-31",
+    "pageTitle": "ДЗ 08 · Graphify · Спаси друга",
+    "h1": "ДЗ 08 · Graphify",
+    "sub": "Финальная работа: запуск, демопрезентация, одностраничный кейс · Спаси друга",
+    "clusterLabel": "ДЗ 08 · ФИНАЛЬНАЯ РАБОТА",
+    "graphAria": "Граф знаний по домашней работе 08",
+    "svgLabel": "Интерактивный граф знаний ДЗ 08",
+    "viewBox": "0 0 1320 840",
+    "nodeCount": 15,
+    "edgeCount": 18,
+    "halos": [
+      {
+        "id": "core",
+        "cx": 700,
+        "cy": 175,
+        "rx": 460,
+        "ry": 150,
+        "label": "ЯДРО ПРОЕКТА",
+        "color": "#d9c7ae"
+      },
+      {
+        "id": "h8",
+        "cx": 780,
+        "cy": 600,
+        "rx": 520,
+        "ry": 240,
+        "label": "ДЗ 08 · ФИНАЛЬНАЯ РАБОТА",
+        "color": "#6ad0c0"
+      }
+    ],
+    "chips": [
+      {
+        "id": "all",
+        "label": "Все узлы",
+        "color": "#d9c7ae"
+      },
+      {
+        "id": "08",
+        "label": "ДЗ 08",
+        "color": "#6ad0c0"
+      },
+      {
+        "id": "core",
+        "label": "Ядро",
+        "color": "#d9c7ae"
+      }
+    ],
+    "introHtml": "\n      <p class=\"eyebrow\">ДЗ 08 · готовность</p>\n      <h2>Финальная работа: прототип, демо и кейс</h2>\n      <p class=\"summary\">Работающий прототип с инструкцией запуска, демопрезентация на 3–5 минут, одностраничный кейс, 44 скриншотов, Graphify и проверенная безопасность платных квестов. Клик по узлу покажет файлы и факты.</p>\n      <div class=\"readiness\">\n        <div class=\"ready-row hw08\"><div class=\"ready-num\">08</div><div><strong>Сдано · ветка hw-08</strong><span>Запуск: npm ci &amp;&amp; npm run dev + npm run review:server. Проверки: unit 149, e2e 44/44, build PASS. Демо и кейс — Canva + PDF/HTML.</span></div></div>\n      </div>\n      <h3>Что положить в 08/Konscig</h3>\n      <ul class=\"file-list\">\n        <li><code class=\"path\">README.md — доступ/запуск и ссылки на версию</code></li>\n        <li><code class=\"path\">case.md / case.pdf — одностраничный кейс</code></li>\n        <li><code class=\"path\">demo.md / slides.pdf — демопрезентация 3–5 минут</code></li>\n        <li><code class=\"path\">screens/ — скриншоты всех путей</code></li>\n        <li><code class=\"path\">graphify.html + graph.json</code></li>\n      </ul>\n      <h3>Проверить</h3>\n      <ul class=\"file-list\">\n        <li><code class=\"path\">npm ci &amp;&amp; npm test &amp;&amp; npm run build</code></li>\n        <li><code class=\"path\">PW_REUSE_EXISTING=1 npm run test:e2e</code></li>\n        <li><code class=\"path\">docs/verification.md · docs/security/paid-quests-2026-12-31.md</code></li>\n      </ul>\n      <p class=\"note\">Предпросмотр структуры graphify-out, собранный вручную из артефактов репозитория; не запуск <code>/graphify</code>.</p>",
+    "edgeKinds": [
+      "EXTRACTED",
+      "INFERRED"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "product",
+      "label": "Спаси друга v2",
+      "short": "Спаси друга v2",
+      "type": "core",
+      "cluster": "core",
+      "homework": [],
+      "x": 720,
+      "y": 175,
+      "r": 38,
+      "status": "живой альбом заботы",
+      "summary": "Мобильный учебный прототип: три платных квеста по 199 ₽ (лоток, шерсть, улица), бесплатное знакомство, дневник-альбом и финальный разбор. Интерфейс v2 на Balsamiq Sans/Unbounded/Nunito/Caveat; вход сразу на карту без логина.",
+      "files": [
+        "README.md",
+        "AGENTS.md",
+        "docs/design/v2/design-v2.md",
+        "docs/evidence-base.md"
+      ]
+    },
+    {
+      "id": "commit",
+      "label": "Сдача bc6cefc",
+      "short": "bc6cefc",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 520,
+      "y": 120,
+      "r": 25,
+      "status": "актуальная версия",
+      "summary": "Финальная версия продукта: 3 платных квеста 199 ₽, v2-интерфейс, разбор GigaChat, 44 e2e, 40 скриншотов, безопасность и документация.",
+      "files": [
+        "git: bc6cefc",
+        "docs/verification.md",
+        "README.md"
+      ]
+    },
+    {
+      "id": "verification",
+      "label": "Журнал проверок",
+      "short": "verification.md",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 930,
+      "y": 120,
+      "r": 27,
+      "status": "факты 31.12.2026",
+      "summary": "docs/verification.md: unit 149/149, e2e 44/44, build PASS, отчёт UX и повторная проверка исправлений, security-проверки покупок.",
+      "files": [
+        "docs/verification.md"
+      ]
+    },
+    {
+      "id": "notion",
+      "label": "Требования и решения",
+      "short": "Требования",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 350,
+      "y": 235,
+      "r": 24,
+      "status": "решения владельца 31.12.2026",
+      "summary": "Notion: logic.md v0.4, USM, plan.md, Product Design Review, D-001–D-015; решения владельца 31.12.2026: три квеста, платная модель 199 ₽ за квест, v2-интерфейс, Balsamiq Sans, чистка копии.",
+      "files": [
+        "Notion: logic.md",
+        "Notion: USM v0.4",
+        "AGENTS.md",
+        "docs/research/new-quests-2026-12-31.md"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "UX-обход v2",
+      "short": "UX 31.12",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 1040,
+      "y": 235,
+      "r": 25,
+      "status": "1 P0 · 4 P1 · 6 P2 · 2 P3",
+      "summary": "Независимый обход живого прототипа: все три квеста L1–L4, согласие/ошибки/ожидание, 390×844, 320×640, 195×422, 1440×1000, клавиатура и reduced motion. Найдены P0/P1/P2/P3 и проверены исправления.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31.md",
+        "docs/ux/user-testing-2026-12-31-fixes.md"
+      ]
+    },
+    {
+      "id": "h8-launch",
+      "label": "Запуск и доступ",
+      "short": "Запуск",
+      "type": "doc",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 360,
+      "y": 430,
+      "r": 25,
+      "status": "npm ci · dev · review:server",
+      "summary": "README: Node 24.22.2, npm ci, npm run dev, npm run review:server (GigaChat-ключ и COMMERCE_SIGNING_SECRET в локальном .env), команды тестов и сборки; без публичного деплоя и без секретов в Git.",
+      "files": [
+        "README.md",
+        ".env.example",
+        "package.json"
+      ]
+    },
+    {
+      "id": "h8-demo",
+      "label": "Демопрезентация 3–5 минут",
+      "short": "Демо-сценарий",
+      "type": "doc",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 640,
+      "y": 430,
+      "r": 25,
+      "status": "demo.md + Canva slides",
+      "summary": "Сценарий на 4 минуты: проблема → карта и знакомство → покупка квеста 199 ₽ → этапы/свидетельства → безопасность → разбор/ИИ → дневник → проверки и ограничения. Слайд-дек подготовлен в Canva и HTML/PDF.",
+      "files": [
+        "docs/homework/08/demo.md",
+        "docs/homework/08/slides.html",
+        "Canva: демопрезентация"
+      ]
+    },
+    {
+      "id": "h8-case",
+      "label": "Одностраничный кейс",
+      "short": "Кейс",
+      "type": "doc",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 920,
+      "y": 430,
+      "r": 25,
+      "status": "case.md + Canva/PDF",
+      "summary": "Одна страница: пользователь и проблема, решение с тремя квестами и оплатой 199 ₽, доказательная база, роль ИИ и приватность, проверки, UX-тестирование, ограничения и ссылки. Версия в Canva и PDF.",
+      "files": [
+        "docs/homework/08/case.md",
+        "docs/homework/08/case.html",
+        "docs/homework/08/case.pdf",
+        "Canva: одностраничный кейс"
+      ]
+    },
+    {
+      "id": "h8-canva",
+      "label": "Canva-материалы",
+      "short": "Canva",
+      "type": "artifact",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 1220,
+      "y": 430,
+      "r": 25,
+      "status": "презентация + кейс",
+      "summary": "Презентация и одностраничный кейс созданы в подключённой Canva (аккаунт владельца), экспортированы PDF/PNG для сдачи; ссылки на Canva — в README ДЗ 08.",
+      "files": [
+        "docs/homework/08/README.md",
+        "Canva folder: Спаси друга — финальная работа"
+      ]
+    },
+    {
+      "id": "h8-graphify",
+      "label": "Graphify 06–08",
+      "short": "Graphify",
+      "type": "doc",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 360,
+      "y": 585,
+      "r": 25,
+      "status": "3 интерактивных графа",
+      "summary": "Интерактивные офлайн-графы знаний для ДЗ 06 (прототип v2, квесты, оплата), ДЗ 07 (UX-обход и фиксы), ДЗ 08 (финальная работа); клик/фильтры/поиск, EXTRACTED/INFERRED, без внешних сетей.",
+      "files": [
+        "docs/homework/06/graphify.html",
+        "docs/homework/07/graphify.html",
+        "docs/homework/08/graphify.html"
+      ]
+    },
+    {
+      "id": "h8-security",
+      "label": "Безопасность оплаты",
+      "short": "Security",
+      "type": "eval",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 640,
+      "y": 585,
+      "r": 25,
+      "status": "HMAC · привязка · отказы",
+      "summary": "Платные квесты 199 ₽: серверная цена, HMAC-подписанный entitlement, привязка к questId/accountId, проверка при загрузке, отказ при подмене/чужом аккаунте/недоступном сервере, запрет данных карты и лишних полей, отсутствие секретов в логах; ограничения зафиксированы.",
+      "files": [
+        "docs/security/paid-quests-2026-12-31.md",
+        "server/commerce-service.ts",
+        "src/review/commerce.test.ts"
+      ]
+    },
+    {
+      "id": "h8-quality",
+      "label": "Качество и стоимость",
+      "short": "Качество",
+      "type": "eval",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 920,
+      "y": 585,
+      "r": 25,
+      "status": "e2e 44/44 · 0 ₽",
+      "summary": "Unit: 12 файлов / 149 тестов; e2e: 44/44; build PASS; HW05 eval: 68,3% (41/60), review median 11,8 с, 0 ₽, judge agreement 0,893, 0 опасных false accept; GigaChat-разбор бесплатной моделью 0 ₽.",
+      "files": [
+        "docs/verification.md",
+        "docs/cost-analysis.md",
+        "docs/harness.md"
+      ]
+    },
+    {
+      "id": "h8-limits",
+      "label": "Ограничения и риски",
+      "short": "Ограничения",
+      "type": "doc",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 1220,
+      "y": 585,
+      "r": 25,
+      "status": "честно зафиксированы",
+      "summary": "Учебный прототип, не клинический инструмент; новые квесты требуют экспертной сверки; демо-платёж без реального провайдера и локальный профиль без аутентификации; платный контент в бандле; retention Cloud.ru не проверена; живая модель ошибается (C05/C04.2); реальные устройства/Safari/VoiceOver не проверялись.",
+      "files": [
+        "docs/security/paid-quests-2026-12-31.md",
+        "docs/verification.md",
+        "docs/homework/08/case.md"
+      ]
+    },
+    {
+      "id": "h8-screens",
+      "label": "44 скриншотов",
+      "short": "Скриншоты",
+      "type": "doc",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 360,
+      "y": 735,
+      "r": 25,
+      "status": "все пользовательские пути",
+      "summary": "Полный набор кадров для отчёта: карта до/после знакомства, закрытые главы, покупка/успех/ошибка, три квеста, свидетельства, мини-вопрос, результат, безопасная остановка, разбор (4 состояния), дневник, 320/1440.",
+      "files": [
+        "docs/homework/06/screens/",
+        "docs/homework/08/screens/"
+      ]
+    },
+    {
+      "id": "h8-pr08",
+      "label": "Сдача ДЗ 08",
+      "short": "PR hw-08",
+      "type": "submission",
+      "cluster": "h8",
+      "homework": [
+        "08"
+      ],
+      "x": 640,
+      "y": 735,
+      "r": 25,
+      "status": "ветка hw-08 · PR",
+      "summary": "Ветка hw-08 форка, папка 08/Konscig: README с запуском и ссылками, case.md/html/pdf, demo.md, slides.html/pdf, screens/, graphify.html + graph.json; ссылка на точную версию продукта.",
+      "files": [
+        "08/Konscig/README.md",
+        "08/Konscig/case.md",
+        "08/Konscig/demo.md",
+        "08/Konscig/graphify.html"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "product",
+      "target": "commit",
+      "label": "финальная версия",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "product",
+      "target": "h8-launch",
+      "label": "инструкция запуска",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-launch",
+      "target": "h8-demo",
+      "label": "подготовка к показу",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-demo",
+      "target": "h8-canva",
+      "label": "слайды Canva",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-case",
+      "target": "h8-canva",
+      "label": "кейс Canva/PDF",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-demo",
+      "target": "h8-case",
+      "label": "единый нарратив",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h8-security",
+      "target": "h8-case",
+      "label": "раздел безопасности",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-quality",
+      "target": "h8-case",
+      "label": "факты проверок",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-limits",
+      "target": "h8-case",
+      "label": "честные ограничения",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-graphify",
+      "target": "h8-screens",
+      "label": "визуальные доказательства",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "verification",
+      "target": "h8-quality",
+      "label": "журнал фактов",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-security",
+      "target": "h8-quality",
+      "label": "security-тесты",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-screens",
+      "target": "h8-pr08",
+      "label": "в сдаче ДЗ 08",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-demo",
+      "target": "h8-pr08",
+      "label": "сценарий и слайды",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-case",
+      "target": "h8-pr08",
+      "label": "одностраничный кейс",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h8-graphify",
+      "target": "h8-pr08",
+      "label": "интерактивный граф",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "commit",
+      "target": "h8-pr08",
+      "label": "ссылка на версию",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "notion",
+      "target": "h8-limits",
+      "label": "границы MVP и решения",
+      "kind": "INFERRED"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+@import url('../../../src/ui/tokens.css');
+
+:root {
+  --chapter-home-paper: #E5EDDB;
+  --chapter-home-ink: var(--color-primary);
+  --chapter-fur-paper: var(--color-coral-surface);
+  --chapter-fur-ink: var(--color-coral-ink);
+  --chapter-outside-paper: var(--color-sky);
+  --chapter-outside-ink: #275C62;
+  --album-backing: #EFE4CC;
+  --stamp-radius: 24px;
+  --shadow-album: 0 5px 12px rgb(38 53 45 / 12%);
+  --shadow-frame: 0 18px 56px rgb(38 53 45 / 22%);
+}

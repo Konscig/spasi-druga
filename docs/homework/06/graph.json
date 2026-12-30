@@ -1,0 +1,518 @@
+{
+  "meta": {
+    "generator": "hand-built preview of graphify-out structure (not a /graphify run)",
+    "homework": "06",
+    "product": "Спаси друга",
+    "sourceCommit": "bc6cefc",
+    "generatedAt": "2026-12-31",
+    "pageTitle": "ДЗ 06 · Graphify · Спаси друга",
+    "h1": "ДЗ 06 · Graphify",
+    "sub": "Доработанная версия прототипа и результаты повторных проверок · Спаси друга",
+    "clusterLabel": "ДЗ 06 · V2, НОВЫЕ КВЕСТЫ, ОПЛАТА И ПРОВЕРКИ",
+    "graphAria": "Граф знаний по домашней работе 06",
+    "svgLabel": "Интерактивный граф знаний ДЗ 06",
+    "viewBox": "0 0 1320 840",
+    "nodeCount": 17,
+    "edgeCount": 21,
+    "halos": [
+      {
+        "id": "core",
+        "cx": 700,
+        "cy": 175,
+        "rx": 460,
+        "ry": 150,
+        "label": "ЯДРО ПРОЕКТА",
+        "color": "#d9c7ae"
+      },
+      {
+        "id": "h6",
+        "cx": 780,
+        "cy": 600,
+        "rx": 520,
+        "ry": 240,
+        "label": "ДЗ 06 · V2, КВЕСТЫ, ОПЛАТА, ПРОВЕРКИ",
+        "color": "#e48a6b"
+      }
+    ],
+    "chips": [
+      {
+        "id": "all",
+        "label": "Все узлы",
+        "color": "#d9c7ae"
+      },
+      {
+        "id": "06",
+        "label": "ДЗ 06",
+        "color": "#e48a6b"
+      },
+      {
+        "id": "core",
+        "label": "Ядро",
+        "color": "#d9c7ae"
+      }
+    ],
+    "introHtml": "\n      <p class=\"eyebrow\">ДЗ 06 · готовность</p>\n      <h2>v2, три квеста, оплата и повторные проверки</h2>\n      <p class=\"summary\">Доработанный прототип: «Живой альбом заботы» на Balsamiq Sans, новые квесты «Шерсть вокруг!» и «На улице», платные главы 199 ₽ с подписанным серверным entitlement, UX-исправления и 44/44 e2e. Клик по узлу покажет файлы и факт.</p>\n      <div class=\"readiness\">\n        <div class=\"ready-row hw06\"><div class=\"ready-num\">06</div><div><strong>Сдано · ветка hw-06</strong><span>unit 12 файлов / 149 тестов; e2e 44/44; build PASS; 44 скриншотов; security-проверки оплаты; live GigaChat smoke (см. verification.md).</span></div></div>\n      </div>\n      <h3>Что положить в 06/Konscig</h3>\n      <ul class=\"file-list\">\n        <li><code class=\"path\">README.md — что изменилось и факты проверок</code></li>\n        <li><code class=\"path\">screens/ — 44 кадров пользовательских путей</code></li>\n        <li><code class=\"path\">graphify.html + graph.json — интерактивный граф</code></li>\n      </ul>\n      <h3>Проверить</h3>\n      <ul class=\"file-list\">\n        <li><code class=\"path\">npm ci &amp;&amp; npm test &amp;&amp; npm run build</code></li>\n        <li><code class=\"path\">npm run review:server + npm run dev</code></li>\n        <li><code class=\"path\">PW_REUSE_EXISTING=1 npm run test:e2e</code></li>\n      </ul>\n      <p class=\"note\">Предпросмотр структуры graphify-out, собранный вручную из артефактов репозитория; не запуск <code>/graphify</code>.</p>",
+    "edgeKinds": [
+      "EXTRACTED",
+      "INFERRED"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "product",
+      "label": "Спаси друга v2",
+      "short": "Спаси друга v2",
+      "type": "core",
+      "cluster": "core",
+      "homework": [],
+      "x": 720,
+      "y": 175,
+      "r": 38,
+      "status": "живой альбом заботы",
+      "summary": "Мобильный учебный прототип: три платных квеста по 199 ₽ (лоток, шерсть, улица), бесплатное знакомство, дневник-альбом и финальный разбор. Интерфейс v2 на Balsamiq Sans/Unbounded/Nunito/Caveat; вход сразу на карту без логина.",
+      "files": [
+        "README.md",
+        "AGENTS.md",
+        "docs/design/v2/design-v2.md",
+        "docs/evidence-base.md"
+      ]
+    },
+    {
+      "id": "commit",
+      "label": "Сдача bc6cefc",
+      "short": "bc6cefc",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 520,
+      "y": 120,
+      "r": 25,
+      "status": "актуальная версия",
+      "summary": "Точная версия продукта для ДЗ 06–08: v2-интерфейс, 3 квеста, платные квесты 199 ₽, безопасность, тесты и скриншоты.",
+      "files": [
+        "git: bc6cefc",
+        "docs/verification.md",
+        "README.md"
+      ]
+    },
+    {
+      "id": "verification",
+      "label": "Журнал проверок",
+      "short": "verification.md",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 930,
+      "y": 120,
+      "r": 27,
+      "status": "факты 31.12.2026",
+      "summary": "docs/verification.md: unit 149/149, e2e 44/44, build PASS, отчёт UX и повторная проверка исправлений, security-проверки покупок.",
+      "files": [
+        "docs/verification.md"
+      ]
+    },
+    {
+      "id": "notion",
+      "label": "Требования и решения",
+      "short": "Требования",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 350,
+      "y": 235,
+      "r": 24,
+      "status": "решения владельца 31.12.2026",
+      "summary": "Notion: logic.md v0.4, USM, plan.md, Product Design Review, D-001–D-015; решения владельца 31.12.2026: три квеста, платная модель 199 ₽ за квест, v2-интерфейс, Balsamiq Sans, чистка копии.",
+      "files": [
+        "Notion: logic.md",
+        "Notion: USM v0.4",
+        "AGENTS.md",
+        "docs/research/new-quests-2026-12-31.md"
+      ]
+    },
+    {
+      "id": "ux",
+      "label": "UX-обход v2",
+      "short": "UX 31.12",
+      "type": "doc",
+      "cluster": "core",
+      "homework": [],
+      "x": 1040,
+      "y": 235,
+      "r": 25,
+      "status": "1 P0 · 4 P1 · 6 P2 · 2 P3",
+      "summary": "Независимый обход живого прототипа: все три квеста L1–L4, согласие/ошибки/ожидание, 390×844, 320×640, 195×422, 1440×1000, клавиатура и reduced motion. Найдены P0/P1/P2/P3 и проверены исправления.",
+      "files": [
+        "docs/ux/user-testing-2026-12-31.md",
+        "docs/ux/user-testing-2026-12-31-fixes.md"
+      ]
+    },
+    {
+      "id": "h6-design",
+      "label": "Дизайн v2: Живой альбом",
+      "short": "Дизайн v2",
+      "type": "artifact",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 360,
+      "y": 430,
+      "r": 25,
+      "status": "GPT-6.2 Sol · 39 PNG",
+      "summary": "Концепция v2 «Живой альбом заботы»: обложка с котом, 3 главы-штампа, тропа, шаг, разбор, дневник; Balsamiq Sans вместо Hachi Maru Pop по решению владельца; адаптив 390/320/195/1440.",
+      "files": [
+        "docs/design/v2/design-v2.md",
+        "docs/design/v2/prototype.html",
+        "docs/design/v2/png/"
+      ]
+    },
+    {
+      "id": "h6-font",
+      "label": "Balsamiq Sans",
+      "short": "Balsamiq Sans",
+      "type": "artifact",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 640,
+      "y": 430,
+      "r": 25,
+      "status": "400/700 · self-host",
+      "summary": "Заголовочный шрифт заменён на Balsamiq Sans (проверены Comfortaa, Yeseva One, Pacifico); бренд Unbounded, текст Nunito, рукописные подписи Caveat; @fontsource, без внешних запросов.",
+      "files": [
+        "src/ui/tokens.css",
+        "src/main.tsx",
+        "package.json"
+      ]
+    },
+    {
+      "id": "h6-quests",
+      "label": "Три квеста",
+      "short": "3 квеста",
+      "type": "screen",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 920,
+      "y": 430,
+      "r": 25,
+      "status": "лоток · шерсть · улица",
+      "summary": "Добавлены «Шерсть вокруг!» (coat-care) и «На улице» (outdoor-safety) по 4 этапа: осмотр/инструмент/первая сессия/привычка и дом/шлейка/примерка/первый выход; 6 и 7 критериев разбора W/O; свои свидетельства, чек-листы и мини-вопросы.",
+      "files": [
+        "data/quests/fur.json",
+        "data/quests/outside.json",
+        "src/domain/quest.ts"
+      ]
+    },
+    {
+      "id": "h6-research",
+      "label": "Доказательная база новых квестов",
+      "short": "Источники",
+      "type": "doc",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 1220,
+      "y": 430,
+      "r": 25,
+      "status": "13+ источников · сверено 31.12.2026",
+      "summary": "ASPCA, RSPCA, PDSA, Cornell — шерсть; AAFP/ISFM 2013/2011, AAFP 2024, SPCA NZ, PDSA, Cats Protection, SF SPCA, Ontario SPCA — улица. Зафиксированы спорные места: прогулки на шлейке не для всех кошек, частота расчёсывания — ориентир.",
+      "files": [
+        "docs/research/new-quests-2026-12-31.md",
+        "docs/evidence-base.md"
+      ]
+    },
+    {
+      "id": "h6-state",
+      "label": "Мульти-квест AppState v2",
+      "short": "AppState v2",
+      "type": "artifact",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 360,
+      "y": 585,
+      "r": 25,
+      "status": "миграция legacy",
+      "summary": "AppState: schemaVersion 2, activeQuestId, account (id + purchases), независимые states по квестам; миграция старого одиночного состояния и v2 без account; copyIntakeToQuest; профиль локальный.",
+      "files": [
+        "src/domain/app-state.ts",
+        "src/storage/indexed-db.ts",
+        "src/domain/app-state.test.ts"
+      ]
+    },
+    {
+      "id": "h6-commerce",
+      "label": "Платные квесты 199 ₽",
+      "short": "Оплата 199 ₽",
+      "type": "artifact",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 640,
+      "y": 585,
+      "r": 30,
+      "status": "HMAC entitlement",
+      "summary": "Разовая покупка квеста за 199 ₽, без подписки/freemium; закрытые карточки размыты; серверный каталог цен, checkout/verify с HMAC-SHA256, привязка к questId/accountId/цене, проверка при загрузке; демо-платёж без данных карты.",
+      "files": [
+        "src/commerce/catalog.ts",
+        "server/commerce-service.ts",
+        "src/ui/commerce-client.ts",
+        "docs/security/paid-quests-2026-12-31.md"
+      ]
+    },
+    {
+      "id": "h6-security",
+      "label": "Безопасность покупок",
+      "short": "Security",
+      "type": "eval",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 920,
+      "y": 585,
+      "r": 25,
+      "status": "7 unit-тестов + e2e",
+      "summary": "Проверены: подделка цены/токена/аккаунта/квеста, лишние поля и card-данные, 400/403/405/413/415, отсутствие токена/секрета/accountId в логах, безопасный отказ при недоступном сервере, сброс данных. Остаточные риски: локальный аккаунт без аутентификации, демо-провайдер, контент в бандле.",
+      "files": [
+        "src/review/commerce.test.ts",
+        "docs/security/paid-quests-2026-12-31.md"
+      ]
+    },
+    {
+      "id": "h6-uxfixes",
+      "label": "Исправления по UX-обходу",
+      "short": "UX-фиксы",
+      "type": "artifact",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 1220,
+      "y": 585,
+      "r": 25,
+      "status": "P0/P1/P2 закрыты",
+      "summary": "P0: риск блокирует другие активные квесты и меняет приоритет кнопок; P1: честный отказ «не выходили», точный состав согласия, разбор во время смены квеста, 195px; P2: чек-листы, Q0 «не знаю», возврат на карту после знакомства, длинная кличка, переключатель глав, бренд-ссылка; P3: подсказка ожидания.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/styles.css",
+        "src/domain/app-state.ts",
+        "tests/ux-fixes.spec.ts",
+        "tests/commerce.spec.ts"
+      ]
+    },
+    {
+      "id": "h6-copy",
+      "label": "Чистка копии",
+      "short": "Копия",
+      "type": "doc",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 360,
+      "y": 735,
+      "r": 25,
+      "status": "без AI/учебного жаргона",
+      "summary": "Убраны «Учебный черновик», «свидетельства», «по критерию движка», «ИИ не вызывался»; «Ревью» → «Разбор», «Пример отчёта», «Что получилось / Что можно улучшить / Чего пока не знаем»; обновлены ошибки review-client и дневник.",
+      "files": [
+        "src/ui/App.tsx",
+        "src/ui/review-client.ts",
+        "src/domain/journal.ts",
+        "prompts/reviewer.md"
+      ]
+    },
+    {
+      "id": "h6-checks",
+      "label": "Повторные проверки",
+      "short": "Проверки",
+      "type": "eval",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 640,
+      "y": 735,
+      "r": 25,
+      "status": "unit 149 · e2e 44 · build PASS",
+      "summary": "Vitest: 12 файлов / 149 тестов. Playwright: 44/44 (flow, ui, visual, storage, commerce, ux-fixes) на 390×844, 320×640, 1440×1000, 195×422; AI и commerce в e2e замоканы. Production build PASS (только warning о размере чанка).",
+      "files": [
+        "tests/",
+        "docs/verification.md"
+      ]
+    },
+    {
+      "id": "h6-screens",
+      "label": "44 скриншотов путей",
+      "short": "Скриншоты",
+      "type": "doc",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 920,
+      "y": 735,
+      "r": 25,
+      "status": "390/320/1440",
+      "summary": "Сквозные кадры всех пользовательских путей: карта до/после знакомства, закрытые размытые главы, экран покупки и успех, история, справка, шаги, свидетельства, мини-вопрос, результат, тропа, разбор (предпросмотр/согласие/ожидание/отчёт/пример), дневник, 320 и desktop.",
+      "files": [
+        "docs/homework/06/screens/",
+        "scripts/capture-homework.mjs"
+      ]
+    },
+    {
+      "id": "h6-pr06",
+      "label": "Сдача ДЗ 06",
+      "short": "PR hw-06",
+      "type": "submission",
+      "cluster": "h6",
+      "homework": [
+        "06"
+      ],
+      "x": 1220,
+      "y": 735,
+      "r": 25,
+      "status": "ветка hw-06 · PR",
+      "summary": "Ветка hw-06 форка Konscig/itmo_ai_projects_hw, папка 06/Konscig: README, screens/, graphify.html + graph.json; ссылка на точную версию продукта и команды проверки.",
+      "files": [
+        "06/Konscig/README.md",
+        "06/Konscig/graphify.html"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "product",
+      "target": "commit",
+      "label": "зафиксировано в сдаче",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "product",
+      "target": "h6-design",
+      "label": "v2 «Живой альбом»",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-design",
+      "target": "h6-font",
+      "label": "Balsamiq Sans",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "product",
+      "target": "h6-quests",
+      "label": "3 квеста",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-research",
+      "target": "h6-quests",
+      "label": "источники и черновики L1–L4",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-quests",
+      "target": "h6-state",
+      "label": "независимые состояния",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-state",
+      "target": "h6-commerce",
+      "label": "account + purchases",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-commerce",
+      "target": "h6-security",
+      "label": "HMAC, verify, отказы",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-security",
+      "target": "verification",
+      "label": "7 unit + e2e",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-design",
+      "target": "h6-uxfixes",
+      "label": "обход v2 и правки",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "ux",
+      "target": "h6-uxfixes",
+      "label": "находки P0–P3",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-uxfixes",
+      "target": "h6-copy",
+      "label": "чистка подписей",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "h6-uxfixes",
+      "target": "h6-checks",
+      "label": "новые e2e",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-commerce",
+      "target": "h6-checks",
+      "label": "commerce.spec.ts",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-checks",
+      "target": "verification",
+      "label": "факты прогонов",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-checks",
+      "target": "h6-screens",
+      "label": "44 кадра",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-screens",
+      "target": "h6-pr06",
+      "label": "в сдаче ДЗ 06",
+      "kind": "EXTRACTED"
+    },
+    {
+      "source": "h6-quests",
+      "target": "h6-pr06",
+      "label": "описание и ссылки",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "notion",
+      "target": "h6-quests",
+      "label": "решение владельца: 3 квеста",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "notion",
+      "target": "h6-commerce",
+      "label": "решение владельца: платно 199 ₽",
+      "kind": "INFERRED"
+    },
+    {
+      "source": "commit",
+      "target": "h6-pr06",
+      "label": "ссылка на версию",
+      "kind": "EXTRACTED"
+    }
+  ]
+}
