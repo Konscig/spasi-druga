@@ -27,7 +27,7 @@
     "@fontsource-variable/caveat": "5.3.1",
     "@fontsource-variable/nunito": "5.3.1",
     "@fontsource-variable/unbounded": "5.3.1",
-    "@fontsource/hachi-maru-pop": "5.3.1",
+    "@fontsource/balsamiq-sans": "6.0.2",
     "motion": "15.0.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",

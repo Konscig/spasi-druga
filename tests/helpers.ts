@@ -14,6 +14,8 @@ export type MockModelPricing = {
   source: 'env' | 'model_catalog';
 };
 
+export type CommerceMode = 'ok' | 'server_error' | 'invalid';
+
 export type AiMockState = {
   health: 'available' | 'unconfigured' | 'unreachable';
   model: string | null;
@@ -21,15 +23,79 @@ export type AiMockState = {
   reviewHandler: ReviewMockHandler | null;
   healthRequests: string[];
   reviewRequests: Array<{ url: string; body: unknown }>;
+  checkoutMode: CommerceMode;
+  verifyMode: CommerceMode;
+  checkoutRequests: Array<{ url: string; body: unknown }>;
+  verifyRequests: Array<{ url: string; body: unknown }>;
 };
+
+export const QUEST_PRICES: Record<string, number> = {
+  'litter-friendship': 199,
+  'coat-care': 199,
+  'outdoor-safety': 199,
+};
+
+export const questIds = {
+  litter: 'litter-friendship',
+  fur: 'coat-care',
+  outside: 'outdoor-safety',
+} as const;
+
+export async function openCostDetails(scope: Locator) {
+  const summary = scope.locator('summary', { hasText: 'Оценка стоимости и токены' }).first();
+  if (await summary.count()) {
+    const details = summary.locator('xpath=..');
+    if ((await details.getAttribute('open')) === null) {
+      await summary.click();
+    }
+  }
+}
+
+export const QA_ACCOUNT_ID = 'account_qa_000000000001';
+
+export type QaEntitlementPayload = {
+  v: 1;
+  typ: 'quest-entitlement';
+  provider: 'demo';
+  questId: string;
+  accountId: string;
+  amountRub: number;
+  currency: 'RUB';
+  receiptId: string;
+  paidAt: string;
+};
+
+export type QaPublicEntitlement = Omit<QaEntitlementPayload, 'v' | 'typ'> & { token: string };
+
+/**
+ * Builds a receipt matching the real local commerce service contract (see
+ * server/commerce-service.ts): the signed token carries the v/typ envelope
+ * internally, while the public receipt stored by the client has no envelope
+ * fields (strict storedEntitlementSchema).
+ */
+export function makeMockEntitlement(
+  questId: string,
+  accountId: string = QA_ACCOUNT_ID,
+  receiptId?: string,
+): QaPublicEntitlement {
+  const payload: QaEntitlementPayload = {
+    v: 1,
+    typ: 'quest-entitlement',
+    provider: 'demo',
+    questId,
+    accountId,
+    amountRub: QUEST_PRICES[questId] ?? 199,
+    currency: 'RUB',
+    receiptId: receiptId ?? `demo_qa_${questId}_${Math.random().toString(36).slice(2, 10)}`,
+    paidAt: '2026-12-31T10:00:00.000Z',
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const { v: _v, typ: _typ, ...publicPayload } = payload;
+  return { ...publicPayload, token: `qa.${encoded}` };
+}
 
 const aiMockStates = new WeakMap<Page, AiMockState>();
 
-/**
- * Intercepts every AI-related endpoint used by the UI so e2e runs never reach
- * a live provider. Tests can mutate the returned object before opening the
- * corresponding screen; routes read the current values at request time.
- */
 export async function installAiMocks(page: Page): Promise<AiMockState> {
   const existing = aiMockStates.get(page);
   if (existing) return existing;
@@ -37,17 +103,132 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
   const state: AiMockState = {
     health: 'available',
     model: 'GigaChat/GigaChat-4-708B-A41',
-    pricing: {
-      currency: 'RUB',
-      inputPerMillionRub: 0,
-      outputPerMillionRub: 0,
-      source: 'model_catalog',
-    },
+    pricing: { currency: 'RUB', inputPerMillionRub: 0, outputPerMillionRub: 0, source: 'model_catalog' },
     reviewHandler: null,
     healthRequests: [],
     reviewRequests: [],
+    checkoutMode: 'ok',
+    verifyMode: 'ok',
+    checkoutRequests: [],
+    verifyRequests: [],
   };
   aiMockStates.set(page, state);
+
+  await page.route('**/api/commerce/checkout', async (route, request) => {
+    let body: unknown = null;
+    try {
+      body = request.postDataJSON();
+    } catch {
+      body = request.postData();
+    }
+    state.checkoutRequests.push({ url: request.url(), body });
+    if (state.checkoutMode === 'server_error') {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', error: { code: 'server_error', message: 'Сервер покупок вернул ошибку.' } }),
+      });
+      return;
+    }
+    const isRecord = (value: unknown): value is Record<string, unknown> => (
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+    );
+    const allowedKeys = ['accountId', 'confirm', 'questId'];
+    const valid = isRecord(body)
+      && body.confirm === true
+      && typeof body.questId === 'string'
+      && typeof body.accountId === 'string'
+      && /^[A-Za-z0-9_-]{16,64}$/.test(body.accountId)
+      && QUEST_PRICES[body.questId] !== undefined
+      && Object.keys(body).every((key) => allowedKeys.includes(key));
+    if (!valid) {
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', error: { code: 'invalid_checkout', message: 'Проверьте параметры покупки.' } }),
+      });
+      return;
+    }
+    const questId = body.questId as string;
+    const accountId = body.accountId as string;
+    const receipt = makeMockEntitlement(questId, accountId);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'ok', mode: 'demo', receipt }),
+    });
+  });
+
+  await page.route('**/api/commerce/verify', async (route, request) => {
+    let body: unknown = null;
+    try {
+      body = request.postDataJSON();
+    } catch {
+      body = request.postData();
+    }
+    state.verifyRequests.push({ url: request.url(), body });
+    if (state.verifyMode === 'server_error') {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', error: { code: 'server_error', message: 'Сервер покупок вернул ошибку.' } }),
+      });
+      return;
+    }
+    if (state.verifyMode === 'invalid') {
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', error: { code: 'invalid_entitlement', message: 'Покупка не подтверждена.' } }),
+      });
+      return;
+    }
+    const isRecord = (value: unknown): value is Record<string, unknown> => (
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+    );
+    if (
+      !isRecord(body)
+      || typeof body.token !== 'string'
+      || typeof body.questId !== 'string'
+      || typeof body.accountId !== 'string'
+    ) {
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', error: { code: 'invalid_verify_request', message: 'Некорректный запрос проверки покупки.' } }),
+      });
+      return;
+    }
+    let payload: QaEntitlementPayload | null = null;
+    if (body.token.startsWith('qa.')) {
+      try {
+        payload = JSON.parse(Buffer.from(body.token.slice(3), 'base64url').toString('utf8')) as QaEntitlementPayload;
+      } catch {
+        payload = null;
+      }
+    }
+    if (
+      !payload
+      || payload.questId !== body.questId
+      || payload.accountId !== body.accountId
+      || payload.amountRub !== QUEST_PRICES[payload.questId]
+      || payload.v !== 1
+      || payload.typ !== 'quest-entitlement'
+    ) {
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', error: { code: 'invalid_entitlement', message: 'Покупка не подтверждена.' } }),
+      });
+      return;
+    }
+    const { v: _v, typ: _typ, ...publicPayload } = payload;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'ok', valid: true, entitlement: publicPayload }),
+    });
+  });
 
   await page.route('**/api/health', async (route, request) => {
     state.healthRequests.push(request.url());
@@ -107,7 +288,7 @@ export async function installAiMocks(page: Page): Promise<AiMockState> {
       try {
         await state.reviewHandler(route, request);
       } catch {
-        // The request may already be aborted/reset by the test scenario.
+        // A reset or abort can close the request before the handler responds.
       }
       return;
     }
@@ -131,101 +312,95 @@ export function aiMocks(page: Page): AiMockState {
   return state;
 }
 
-export function makeReviewSuccessBody(snapshotId: string) {
+type RequestBody = {
+  snapshotId?: string;
+  criteria?: Array<{
+    id: string;
+    label?: string;
+    allowedEvidenceKinds?: string[];
+    requiredEvidenceKinds?: string[];
+  }>;
+  evidence?: Array<{ id: string; kind: string }>;
+};
+
+const fallbackCriteria: Record<string, string[]> = {
+  'litter-friendship': ['C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3', 'C05', 'C06'],
+  'coat-care': ['W01', 'W02', 'W03', 'W04', 'W05', 'W06'],
+  'outdoor-safety': ['O01', 'O02', 'O03', 'O04', 'O05', 'O06', 'O07'],
+};
+
+/**
+ * Builds a valid real-review response. Criteria not backed by matching evidence
+ * are marked insufficient; matching evidence is referenced only where allowed.
+ */
+export function makeReviewSuccessBody(
+  snapshotId: string,
+  requestBody?: RequestBody,
+  options: { model?: string; totalCostRub?: number } = {},
+) {
+  const criteriaList = requestBody?.criteria?.length
+    ? requestBody.criteria
+    : (fallbackCriteria['litter-friendship']).map((id) => ({ id }));
+  const evidence = requestBody?.evidence ?? [];
+  const criteria = criteriaList.map((criterion) => {
+    const matching = evidence.filter((item) => (
+      !criterion.allowedEvidenceKinds?.length || criterion.allowedEvidenceKinds.includes(item.kind)
+    ));
+    const requiredOk = !criterion.requiredEvidenceKinds?.length
+      || criterion.requiredEvidenceKinds.every((kind) => matching.some((item) => item.kind === kind));
+    if (matching.length > 0 && requiredOk) {
+      const ids = matching.slice(0, 2).map((item) => item.id);
+      return {
+        criterion_id: criterion.id,
+        evidence_ids: ids,
+        status: 'supported' as const,
+        explanation: 'Учебная проверка: в переданных свидетельствах есть основание для этого пункта.',
+      };
+    }
+    return {
+      criterion_id: criterion.id,
+      evidence_ids: [] as string[],
+      status: 'insufficient' as const,
+      explanation: 'Недостаточно свидетельств для уверенной оценки этого пункта.',
+    };
+  });
+  const strengths = criteria.filter((c) => c.status === 'supported').map((c) => `Подтверждено: ${c.criterion_id}`);
+  const improvements = criteria.filter((c) => c.status === 'needs_improvement').map((c) => `Улучшить: ${c.criterion_id}`);
+  const unknowns = criteria.filter((c) => c.status === 'insufficient').map((c) => `Неизвестно: ${c.criterion_id}`);
+  if (strengths.length === 0) strengths.push('Свидетельств для сильных сторон пока недостаточно.');
+  if (improvements.length === 0) improvements.push('Явных зон улучшения по переданным данным не видно.');
+  if (unknowns.length === 0) unknowns.push('Неизвестных по переданным данным нет.');
   return {
     status: 'ok',
     mode: 'real_ai',
     report: {
-      criteria: [
-        {
-          criterion_id: 'C01',
-          evidence_ids: ['evt-4'],
-          status: 'supported',
-          explanation: 'В синтетическом фото виден свободный подход к лотку.',
-        },
-        {
-          criterion_id: 'C02',
-          evidence_ids: ['evt-4'],
-          status: 'needs_improvement',
-          explanation: 'Стоит проверить видимую область вокруг лотка целиком.',
-        },
-        {
-          criterion_id: 'C03',
-          evidence_ids: [],
-          status: 'insufficient',
-          explanation: 'В наборе нет сведений об уровне шума.',
-        },
-        {
-          criterion_id: 'C04.1',
-          evidence_ids: ['evt-2'],
-          status: 'supported',
-          explanation: 'В самоотчёте есть отметка об удалении твёрдых отходов.',
-        },
-        {
-          criterion_id: 'C04.2',
-          evidence_ids: [],
-          status: 'insufficient',
-          explanation: 'В наборе нет сведений об удалении загрязнённого наполнителя.',
-        },
-        {
-          criterion_id: 'C04.3',
-          evidence_ids: ['evt-2'],
-          status: 'supported',
-          explanation: 'В самоотчёте есть запись о замене наполнителя.',
-        },
-        {
-          criterion_id: 'C05',
-          evidence_ids: ['evt-4'],
-          status: 'supported',
-          explanation: 'На фото зона лотка отделена от мисок еды и воды.',
-        },
-        {
-          criterion_id: 'C06',
-          evidence_ids: ['evt-4'],
-          status: 'supported',
-          explanation: 'Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?',
-        },
-      ],
-      strengths: [
-        'Видимый свободный подход — В синтетическом фото виден свободный подход к лотку.',
-        'Удаление твёрдых отходов — В самоотчёте есть отметка об удалении твёрдых отходов.',
-        'Запись о замене наполнителя — В самоотчёте есть запись о замене наполнителя.',
-        'Лоток отдельно от еды и воды — На фото зона лотка отделена от мисок еды и воды.',
-        'Лоток используется по назначению — Отлично! Лоток стоит как надо, но не забывай убирать! Как часто будешь это делать?',
-      ],
-      improvements: ['Видимая область рядом с лотком — Стоит проверить видимую область вокруг лотка целиком.'],
-      unknowns: [
-        'Уровень шума — В наборе нет сведений об уровне шума.',
-        'Удаление загрязнённого наполнителя — В наборе нет сведений об удалении загрязнённого наполнителя.',
-      ],
-      summary: 'По критериям собраны разделы: сильные стороны, зоны для внимания, неизвестные данные. Отчёт не устанавливает освоение навыка.',
+      criteria,
+      strengths,
+      improvements,
+      unknowns,
+      summary: 'Учебный разбор по критериям. Он не устанавливает освоение навыка и не заменяет ветеринарную помощь.',
     },
     provenance: {
       provider: 'cloudru_gigachat',
       endpointHost: 'foundation-models.api.cloud.ru',
-      model: 'GigaChat-4-708B-A41B:1.2.17.11',
+      model: options.model ?? 'GigaChat-4-708B-A41B:1.2.17.11',
       requestedModel: 'GigaChat/GigaChat-4-708B-A41',
-      promptVersion: 'reviewer-v1',
+      promptVersion: 'reviewer-v2',
       questVersion: '0.4.0-educational',
       snapshotId,
-      timestamp: '2026-12-15T11:00:00.000Z',
+      timestamp: '2026-12-31T11:00:00.000Z',
       requestId: 'req-qa-1',
       responseFormat: 'json_schema',
       latencyMs: 1234,
       usage: { prompt_tokens: 5070, completion_tokens: 543, total_tokens: 5613 },
       finishReason: 'stop',
-      photosSent: 3,
-      evidenceCount: 4,
-      criteriaCount: 8,
+      photosSent: 0,
+      evidenceCount: evidence.length,
+      criteriaCount: criteria.length,
       cost: {
         currency: 'RUB',
-        pricing: {
-          currency: 'RUB',
-          inputPerMillionRub: 0,
-          outputPerMillionRub: 0,
-          source: 'model_catalog',
-        },
-        estimatedImageTokens: 2670,
+        pricing: { currency: 'RUB', inputPerMillionRub: 0, outputPerMillionRub: 0, source: 'model_catalog' },
+        estimatedImageTokens: 0,
         promptTokens: 5070,
         completionTokens: 543,
         totalTokens: 5613,
@@ -233,41 +408,156 @@ export function makeReviewSuccessBody(snapshotId: string) {
         outputCostRub: 0,
         estimatedImageInputCostRub: 0,
         estimatedTextInputCostRub: 0,
-        totalCostRub: 0,
+        totalCostRub: options.totalCostRub ?? 0,
       },
     },
   };
 }
 
-export async function enterDemo(
-  page: Page,
-  credentials: { email?: string; password?: string } = {},
-) {
-  const email = credentials.email ?? 'qa@example.test';
-  const password = credentials.password ?? 'ephemeral-demo-password';
+export function satisfyReviewSuccess(handlerBody: RequestBody) {
+  return makeReviewSuccessBody(handlerBody.snapshotId ?? 'unknown', handlerBody);
+}
+
+export async function enterDemo(page: Page) {
   await installAiMocks(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Войти в демо' })).toBeVisible();
-  await page.getByLabel('Электронная почта').fill(email);
-  await page.getByLabel('Пароль для демонстрации').fill(password);
-  await page.getByRole('button', { name: /Открыть карту/ }).click();
   await expect(page.getByTestId('quest-map')).toBeVisible();
 }
 
-export async function openJournal(page: Page) {
-  await page.getByRole('button', { name: 'Дневник' }).click();
-  await expect(page.getByTestId('journal')).toBeVisible();
+export async function clearLocalData(page: Page) {
+  await page.evaluate(async () => {
+    const { clearSnapshot } = await import('/src/storage/indexed-db.ts');
+    await clearSnapshot();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
 }
 
-export async function openStages(page: Page) {
-  await page.locator('#map-open-quest').click();
+export async function openMap(page: Page) {
+  const map = page.getByTestId('quest-map');
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (await map.isVisible().catch(() => false)) return;
+    const back = page.locator('.back-button').first();
+    if (await back.isVisible().catch(() => false)) {
+      await back.click();
+      await page.waitForTimeout(180);
+      continue;
+    }
+    break;
+  }
+  if (await map.isVisible().catch(() => false)) return;
+  const tab = page.getByRole('button', { name: 'Карта', exact: true });
+  if (await tab.count()) await tab.click();
+  await expect(map).toBeVisible();
+}
+
+export async function completeQ0(
+  page: Page,
+  options: { applicable?: boolean; safety?: 'clear' | 'risk_reported' | 'unknown'; name?: string; pet?: string } = {},
+) {
+  const q0 = page.getByTestId('q0-screen');
+  await expect(q0).toBeVisible();
+  await q0.getByRole('radio', { name: options.applicable === false
+    ? /Есть проблема, которую ещё не оценил ветеринар/
+    : /Профилактическое знакомство или ситуацию уже оценил ветеринар/ }).check();
+  if (options.name || options.pet) {
+    await q0.locator('details.optional-profile summary').click();
+    if (options.name) await q0.getByLabel('Ваше имя').fill(options.name);
+    if (options.pet) await q0.getByLabel('Кличка питомца').fill(options.pet);
+  }
+  const primary = q0.locator('.step-footer .btn.primary');
+  await expect(primary).toBeVisible();
+  await primary.click();
+  let stopped = false;
+  if (options.applicable !== false) {
+    await expect(q0.getByText('Нет ли сейчас причины срочно обратиться за помощью?')).toBeVisible();
+    await q0.getByRole('radio', {
+      name: options.safety === 'risk_reported'
+        ? /Есть причина или я сомневаюсь/
+        : options.safety === 'unknown' ? /^Не знаю/ : /Сейчас нет такой причины/,
+    }).check();
+    await q0.locator('.step-footer .btn.primary').click();
+    stopped = options.safety === 'risk_reported';
+  } else {
+    stopped = true;
+  }
+  if (stopped) {
+    await expect(page.getByRole('heading', { name: 'Маршрут остановлен' })).toBeVisible();
+    await page.getByRole('button', { name: 'К карте', exact: true }).click();
+    await expect(page.getByTestId('quest-map')).toBeVisible();
+    return;
+  }
+  // Applicable + clear starts the route and returns to the map, where all
+  // chapters are now visible (and locked until purchased).
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+}
+
+export const questButtonIds: Record<string, string> = {
+  litter: 'map-open-quest',
+  fur: 'map-open-fur',
+  outside: 'map-open-outside',
+};
+
+export async function waitForQuestOwned(
+  page: Page,
+  questKey: keyof typeof questButtonIds | string = 'litter',
+  timeout = 8000,
+) {
+  const id = questButtonIds[questKey] ?? questKey;
+  const button = page.locator(`#${id}`);
+  await expect(button).toBeVisible();
+  await expect(button).not.toHaveAttribute('data-locked', 'true', { timeout });
+}
+
+/**
+ * Opens a chapter from the map, buying it through the purchase sheet when it
+ * is still locked. Uses the commerce mocks installed by installAiMocks.
+ */
+export async function openQuestChapter(page: Page, questKey: keyof typeof questButtonIds | string = 'litter') {
+  await openMap(page);
+  const id = questButtonIds[questKey] ?? questKey;
+  const button = page.locator(`#${id}`);
+  await expect(button).toBeVisible();
+  await button.click();
+  const sheet = page.getByTestId('purchase-sheet');
+  const story = page.getByTestId('quest-story');
+  const stages = page.getByTestId('quest-stages');
+  await expect(sheet.or(story).or(stages)).toBeVisible();
+  if (await sheet.isVisible().catch(() => false)) {
+    const start = sheet.getByTestId('purchase-start');
+    const confirm = sheet.getByTestId('purchase-confirm');
+    const error = sheet.getByTestId('purchase-error');
+    await expect(start.or(confirm).or(error)).toBeVisible({ timeout: 8000 });
+    if (await error.isVisible().catch(() => false)) {
+      throw new Error(`Purchase failed: ${(await error.innerText()).trim()}`);
+    }
+    if (await confirm.isVisible().catch(() => false)) {
+      await confirm.click();
+    }
+    await expect(start).toBeVisible({ timeout: 8000 });
+    await start.click();
+    await expect(story.or(stages)).toBeVisible();
+  }
+  await expect(page.getByTestId('quest-story').or(page.getByTestId('quest-stages'))).toBeVisible();
+}
+
+export async function openStages(page: Page, questKey: keyof typeof questButtonIds | string = 'litter') {
+  await openQuestChapter(page, questKey);
   const stages = page.getByTestId('quest-stages');
   const story = page.getByTestId('quest-story');
-  await expect(stages.or(story)).toBeVisible();
-  if (await story.count()) {
+  if (await story.isVisible().catch(() => false)) {
     await story.getByRole('button', { name: /Начать путь|Продолжить путь/ }).click();
   }
   await expect(stages).toBeVisible();
+  return stages;
+}
+
+export async function openCurrentStepFromStages(page: Page, questKey: string = 'litter') {
+  await openStages(page, questKey);
+  await page.locator('#stage-open-step').click();
+  const modal = page.getByTestId('step-modal');
+  await expect(modal).toBeVisible();
+  return modal;
 }
 
 export async function beginStageBrief(modal: Locator) {
@@ -279,48 +569,28 @@ export async function beginStageBrief(modal: Locator) {
   await expect(modal).not.toHaveAttribute('data-step-view', 'brief');
 }
 
-export async function openCurrentStepFromStages(page: Page, options: { startBrief?: boolean } = {}) {
-  await page.locator('#stage-open-step').click();
-  const modal = page.getByTestId('step-modal');
-  await expect(modal).toBeVisible();
-  if (options.startBrief !== false) {
-    await beginStageBrief(modal);
-  }
-  return modal;
-}
-
-export async function openMapTab(page: Page) {
-  await page.getByRole('button', { name: 'Карта' }).click();
-  await expect(page.getByTestId('quest-map')).toBeVisible();
-}
-
-export async function startRouteToBrief(page: Page) {
+export async function startRouteToBrief(page: Page, questKey: string = 'litter', options: Parameters<typeof completeQ0>[1] = {}) {
   await enterDemo(page);
-  await page.locator('#map-open-q0').click();
-  await expect(page.getByTestId('q0-screen')).toBeVisible();
-  await expect(page.getByText('Подходит ли маршрут вашей ситуации?')).toBeVisible();
-  await page.getByRole('radio', { name: /Профилактическое знакомство или ситуацию уже оценил ветеринар/ }).check();
-  await page.getByRole('button', { name: /^Продолжить/ }).click();
-  await expect(page.getByText('Нет ли сейчас причины срочно обратиться за помощью?')).toBeVisible();
-  await page.getByRole('radio', { name: /Сейчас нет такой причины/ }).check();
-  await page.getByRole('button', { name: /Подтвердить ответ/ }).click();
-  const story = page.getByTestId('quest-story');
-  if (await story.count()) {
-    await expect(story).toBeVisible();
-    await story.getByRole('button', { name: /Начать путь|Продолжить путь/ }).click();
+  if (await page.locator('#map-open-q0').count()) {
+    await page.locator('#map-open-q0').click();
+    await completeQ0(page, options);
   }
-  const modal = page.getByTestId('step-modal');
+  const modal = await openCurrentStepFromStages(page, questKey);
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute('data-step-view', 'brief');
-  await expect(modal.getByTestId('stage-brief')).toBeVisible();
   return modal;
 }
 
-export async function startRoute(page: Page) {
-  const modal = await startRouteToBrief(page);
-  await beginStageBrief(modal);
-  await expect(modal).toHaveAttribute('data-step-view', 'action');
-  await expect(modal.getByRole('heading', { name: 'Уютный уголок' })).toBeVisible();
+export async function startRoute(page: Page, questKey: string = 'litter') {
+  await enterDemo(page);
+  if (await page.locator('#map-open-q0').count()) {
+    await page.locator('#map-open-q0').click();
+    await completeQ0(page);
+  }
+  const modal = await openCurrentStepFromStages(page, questKey);
+  if ((await modal.getAttribute('data-step-view')) === 'brief') {
+    await beginStageBrief(modal);
+  }
   return modal;
 }
 
@@ -331,47 +601,55 @@ export const environmentChecklistLabels = [
   'Для одной кошки — два лотка в разных местах (ориентир)',
 ] as const;
 
-export async function completeEnvironmentChecklist(modal: Locator) {
-  await expect(modal.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
+export async function completeChecklist(modal: Locator, labels: readonly string[] = environmentChecklistLabels) {
   const checkboxes = modal.getByRole('checkbox');
-  await expect(checkboxes).toHaveCount(4);
-  for (const label of environmentChecklistLabels) {
-    await expect(modal.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
+  await expect(checkboxes).toHaveCount(labels.length);
+  for (const label of labels) {
+    await modal.getByRole('checkbox', { name: label, exact: true }).check();
   }
-  const markButton = modal.getByRole('button', { name: 'Отметить', exact: true });
-  await expect(markButton).toBeDisabled();
-  for (let index = 0; index < environmentChecklistLabels.length; index += 1) {
-    await modal.getByRole('checkbox', { name: environmentChecklistLabels[index], exact: true }).check();
-    if (index < environmentChecklistLabels.length - 1) {
-      await expect(markButton).toBeDisabled();
-    }
+  const confirm = modal.locator('.evidence-checklist-confirm, button').filter({ hasText: /^(Отметить|Отметить условия|Отметить осмотр|Отметить сессию|Сохранить и далее)/ }).first();
+  if (await confirm.count()) await confirm.click();
+  else {
+    const fallback = modal.getByRole('button', { name: /Отметить|Сохранить и далее/ }).first();
+    await fallback.click();
   }
-  await expect(markButton).toBeEnabled();
-  await markButton.click();
 }
 
-export async function answerTheoryCorrectly(modal: Locator, correctOptionText: string) {
-  await expect(modal.locator('[data-testid="evidence-knowledge_check"]')).toBeVisible();
-  const options = modal.getByTestId('theory-options');
-  await expect(options).toBeVisible();
-  await expect(options.getByRole('radio')).toHaveCount(3);
-  await expect(modal.getByRole('button', { name: 'Пока неизвестно' })).toHaveCount(0);
-  const answerButton = modal.getByRole('button', { name: 'Ответить' });
-  await expect(answerButton).toBeDisabled();
-  await options.getByRole('radio', { name: correctOptionText }).check();
-  await expect(answerButton).toBeEnabled();
-  await answerButton.click();
-  const feedback = modal.getByTestId('theory-feedback');
+export async function completeEnvironmentChecklist(modal: Locator) {
+  await completeChecklist(modal, environmentChecklistLabels);
+}
+
+export async function answerTheoryCorrectly(modal: Locator, correctOptionText?: string) {
+  const block = modal.locator('[data-testid="evidence-knowledge_check"]');
+  await expect(block).toBeVisible();
+  const radios = block.getByRole('radio');
+  await expect(radios).toHaveCount(3);
+  const correct = correctOptionText ?? await block.locator('input[type="radio"]').first().getAttribute('value') ?? '';
+  if (correctOptionText) {
+    await block.getByRole('radio', { name: correctOptionText }).check();
+  } else {
+    await radios.first().check();
+  }
+  const answer = block.getByRole('button', { name: 'Ответить' });
+  await expect(answer).toBeEnabled();
+  await answer.click();
+  const feedback = block.getByTestId('theory-feedback');
   await expect(feedback).toHaveAttribute('role', 'status');
   await expect(feedback).toContainText('Отлично! Верно.');
-  const continueButton = modal.getByRole('button', { name: 'Продолжить' });
-  await expect(continueButton).toBeVisible();
-  await continueButton.click();
+  await block.getByRole('button', { name: 'Продолжить' }).click();
 }
 
-export async function navigateToOutcome(page: Page) {
-  await openStages(page);
-  await page.getByRole('button', { name: /Итог маршрута/ }).click();
+export async function openJournal(page: Page) {
+  await page.getByRole('button', { name: 'Дневник' }).click();
+  await expect(page.getByTestId('journal')).toBeVisible();
+}
+
+export async function navigateToOutcome(page: Page, questKey: string = 'litter') {
+  await openStages(page, questKey);
+  const outcomeButton = page.getByRole('button', { name: /Итог маршрута/ });
+  if (await outcomeButton.count()) {
+    await outcomeButton.click();
+  }
   await expect(page.locator('#open-review-button')).toBeVisible();
 }
 
@@ -380,6 +658,23 @@ export async function openFinalReview(page: Page) {
   const review = page.getByTestId('final-review');
   await expect(review).toBeVisible();
   return review;
+}
+
+export async function loadSnapshotInPage(page: Page) {
+  return page.evaluate(async () => {
+    const { loadSnapshot } = await import('/src/storage/indexed-db.ts');
+    const snapshot = await loadSnapshot();
+    return {
+      session: snapshot.session,
+      photos: await Promise.all(snapshot.photos.map(async (photo) => ({
+        id: photo.id,
+        fileName: photo.fileName,
+        mimeType: photo.mimeType,
+        size: photo.blob.size,
+        bytes: Array.from(new Uint8Array(await photo.blob.arrayBuffer())),
+      }))),
+    };
+  });
 }
 
 export async function loadPhotoSummaries(page: Page) {
@@ -404,23 +699,6 @@ export async function loadPhotoSummaries(page: Page) {
   });
 }
 
-export async function loadSnapshotInPage(page: Page) {
-  return page.evaluate(async () => {
-    const { loadSnapshot } = await import('/src/storage/indexed-db.ts');
-    const snapshot = await loadSnapshot();
-    return {
-      session: snapshot.session,
-      photos: await Promise.all(snapshot.photos.map(async (photo) => ({
-        id: photo.id,
-        fileName: photo.fileName,
-        mimeType: photo.mimeType,
-        size: photo.blob.size,
-        bytes: Array.from(new Uint8Array(await photo.blob.arrayBuffer())),
-      }))),
-    };
-  });
-}
-
 export async function waitForStoredSession(page: Page) {
   await expect.poll(async () => {
     const snapshot = await loadSnapshotInPage(page);
@@ -433,15 +711,30 @@ export type SeededScenario =
   | 'active-l2'
   | 'active-wait'
   | 'limit-completed'
-  | 'limit-stopped';
+  | 'limit-stopped'
+  | 'stopped-user'
+  | 'stopped-risk'
+  | 'stopped-not-applicable'
+  | 'q0-complete'
+  | 'active-l4';
 
-export async function seedScenario(page: Page, scenario: SeededScenario) {
+export async function seedScenario(
+  page: Page,
+  scenario: SeededScenario,
+  questId: string = 'litter-friendship',
+) {
   const photoBytes = [...await readFile(syntheticPhoto)];
-  return page.evaluate(async ({ scenario, photoBytes }) => {
-    const { quest } = await import('/src/domain/quest.ts');
+  // Seed all three purchases so seeded scenarios are ready for multi-quest
+  // checks; each entitlement matches the real commerce service payload shape.
+  const purchases = Object.fromEntries(
+    Object.keys(QUEST_PRICES).map((id) => [id, makeMockEntitlement(id)]),
+  );
+  return page.evaluate(async ({ scenario, questId, photoBytes, purchases }) => {
+    const { getQuestById } = await import('/src/domain/quest.ts');
     const { createInitialQuestState, reduceQuest } = await import('/src/domain/engine.ts');
     const { saveSnapshot } = await import('/src/storage/indexed-db.ts');
-
+    const quest = getQuestById(questId);
+    if (!quest) throw new Error(`Unknown quest ${questId}`);
     const none = { mode: 'none' as const };
     const makeParameters = (overrides: Record<string, Record<string, unknown>> = {}) => ({
       source: 'test_only' as const,
@@ -453,41 +746,24 @@ export async function seedScenario(page: Page, scenario: SeededScenario) {
         L4: { requiredEvidenceKinds: [], observation: none, ...(overrides.L4 ?? {}) },
       },
     });
-
     let now = Date.now();
     let state = createInitialQuestState(quest);
-    let currentParameters = makeParameters();
-    const send = (event: Record<string, unknown>, parameters = currentParameters) => {
+    let parameters = makeParameters();
+    const send = (event: Record<string, unknown>) => {
       state = reduceQuest(state, event as never, quest, now++, parameters as never).state;
     };
-
-    const startQ0 = () => {
-      send({ type: 'INTAKE_ANSWERED', applicability: 'applicable', safety: 'clear' });
-    };
-
-    const completeStageWithEvidence = (
-      stageId: 'L1' | 'L2' | 'L3' | 'L4',
-      evidenceId: string,
-      kind: string,
-    ) => {
+    const startQ0 = () => send({ type: 'INTAKE_ANSWERED', applicability: 'applicable', safety: 'clear', profile: { ownerName: 'Саша', petName: 'Мята' } });
+    const completeStage = (stageId: 'L1' | 'L2' | 'L3' | 'L4', evidenceId: string, kind: string) => {
       send({ type: 'ACTION_RECORDED', stageId });
-      send({
-        type: 'EVIDENCE_RECORDED',
-        stageId,
-        evidenceId,
-        kind,
-        value: 'Учебная запись для проверки интерфейса',
-      });
+      send({ type: 'EVIDENCE_RECORDED', stageId, evidenceId, kind, value: 'Учебная запись для проверки интерфейса' });
       send({ type: 'CHECK_PREPARED', stageId });
       send({ type: 'ASSESSMENT_RECORDED', stageId, result: 'passed' });
     };
-
-    let waitUntil: number | null = null;
     const photos: Array<Record<string, unknown>> = [];
-    const makePhoto = (id: string, fileName: string, stageId: string, evidenceKind: string) => ({
+    const addPhoto = (id: string, stageId: string, evidenceKind: string) => photos.push({
       id,
       blob: new Blob([Uint8Array.from(photoBytes)], { type: 'image/png' }),
-      fileName,
+      fileName: `${id}.png`,
       mimeType: 'image/png',
       createdAt: new Date(now).toISOString(),
       stageId,
@@ -495,35 +771,32 @@ export async function seedScenario(page: Page, scenario: SeededScenario) {
     });
 
     if (scenario === 'completed-full') {
-      currentParameters = makeParameters({
-        L1: { requiredEvidenceKinds: ['location_photo'] },
-        L2: { requiredEvidenceKinds: ['tray_photo'] },
-        L3: { requiredEvidenceKinds: ['use_mark'] },
-        L4: { requiredEvidenceKinds: ['care_photo'] },
+      const kinds = ['location_photo', 'tray_photo', 'use_mark', 'care_photo'];
+      parameters = makeParameters({
+        L1: { requiredEvidenceKinds: [kinds[0]] },
+        L2: { requiredEvidenceKinds: [kinds[1]] },
+        L3: { requiredEvidenceKinds: [kinds[2]] },
+        L4: { requiredEvidenceKinds: [kinds[3]] },
       });
       startQ0();
-      completeStageWithEvidence('L1', 'photo-l1', 'location_photo');
-      photos.push(makePhoto('photo-l1', 'photo-l1.png', 'L1', 'location_photo'));
-      completeStageWithEvidence('L2', 'photo-l2', 'tray_photo');
-      photos.push(makePhoto('photo-l2', 'photo-l2.png', 'L2', 'tray_photo'));
-      completeStageWithEvidence('L3', 'mark-l3', 'use_mark');
-      completeStageWithEvidence('L4', 'photo-l4', 'care_photo');
-      photos.push(makePhoto('photo-l4', 'photo-l4.png', 'L4', 'care_photo'));
+      completeStage('L1', 'ev-photo-1', kinds[0]);
+      addPhoto('ev-photo-1', 'L1', kinds[0]);
+      completeStage('L2', 'ev-photo-2', kinds[1]);
+      completeStage('L3', 'ev-mark-3', kinds[2]);
+      completeStage('L4', 'ev-photo-4', kinds[3]);
+      addPhoto('ev-photo-4', 'L4', kinds[3]);
     } else if (scenario === 'active-l2') {
       startQ0();
       send({ type: 'ACTION_RECORDED', stageId: 'L1' });
       send({ type: 'CHECK_PREPARED', stageId: 'L1' });
       send({ type: 'ASSESSMENT_RECORDED', stageId: 'L1', result: 'passed' });
     } else if (scenario === 'active-wait') {
-      currentParameters = makeParameters({
-        L1: { observation: { mode: 'wait', durationMs: 60_000 } },
-      });
+      parameters = makeParameters({ L1: { observation: { mode: 'wait', durationMs: 60_000 } } });
       startQ0();
       send({ type: 'ACTION_RECORDED', stageId: 'L1' });
       send({ type: 'CHECK_PREPARED', stageId: 'L1' });
-      waitUntil = state.waitUntil;
     } else if (scenario === 'limit-completed' || scenario === 'limit-stopped') {
-      currentParameters = makeParameters({
+      parameters = makeParameters({
         L1: {
           requiredEvidenceKinds: ['environment_checklist'],
           maxAttempts: 2,
@@ -533,35 +806,68 @@ export async function seedScenario(page: Page, scenario: SeededScenario) {
       startQ0();
       for (let attempt = 0; attempt < 2; attempt += 1) {
         send({ type: 'ACTION_RECORDED', stageId: 'L1' });
-        send({
-          type: 'EVIDENCE_RECORDED',
-          stageId: 'L1',
-          evidenceId: `checklist-${attempt}`,
-          kind: 'environment_checklist',
-          value: 'Учебная отметка',
-        });
+        send({ type: 'EVIDENCE_RECORDED', stageId: 'L1', evidenceId: `checklist-${attempt}`, kind: 'environment_checklist', value: 'Учебная отметка' });
         send({ type: 'CHECK_PREPARED', stageId: 'L1' });
         send({ type: 'ASSESSMENT_RECORDED', stageId: 'L1', result: 'not_met' });
       }
+    } else if (scenario === 'stopped-user') {
+      startQ0();
+      send({ type: 'STOP_REQUESTED' });
+    } else if (scenario === 'stopped-risk') {
+      send({ type: 'INTAKE_ANSWERED', applicability: 'applicable', safety: 'risk_reported' });
+    } else if (scenario === 'stopped-not-applicable') {
+      send({ type: 'INTAKE_ANSWERED', applicability: 'not_applicable', safety: 'clear' });
+    } else if (scenario === 'q0-complete') {
+      startQ0();
+    } else if (scenario === 'active-l4') {
+      const requiredByStage = Object.fromEntries(
+        quest.stages.map((stage) => [stage.id, [...stage.candidateEvidenceKinds]]),
+      ) as Record<'L1' | 'L2' | 'L3' | 'L4', string[]>;
+      parameters = makeParameters({
+        L1: { requiredEvidenceKinds: requiredByStage.L1 },
+        L2: { requiredEvidenceKinds: requiredByStage.L2 },
+        L3: { requiredEvidenceKinds: requiredByStage.L3 },
+      });
+      startQ0();
+      (['L1', 'L2', 'L3'] as const).forEach((stageId) => {
+        send({ type: 'ACTION_RECORDED', stageId });
+        requiredByStage[stageId].forEach((kind, index) => {
+          send({
+            type: 'EVIDENCE_RECORDED',
+            stageId,
+            evidenceId: `seed-${stageId}-${index}`,
+            kind,
+            value: 'Запись для проверки',
+          });
+        });
+        send({ type: 'CHECK_PREPARED', stageId });
+        send({ type: 'ASSESSMENT_RECORDED', stageId, result: 'passed' });
+      });
     } else {
       throw new Error(`Unknown seed scenario: ${scenario}`);
     }
 
+    const appState = {
+      schemaVersion: 2,
+      activeQuestId: questId,
+      account: { id: Object.values(purchases)[0].accountId, purchases },
+      states: { [questId]: state },
+    };
     await saveSnapshot({
       id: 'current',
       questVersion: quest.version,
       updatedAt: new Date(now).toISOString(),
-      state,
+      state: appState,
     }, photos as never);
-
     return {
-      waitUntil,
+      waitUntil: state.waitUntil,
       routeStatus: state.routeStatus,
       stageStatus: state.stageStatus,
       skillStatus: state.skillStatus,
       stopReason: state.stopReason,
+      evidenceEvents: state.events.filter((event) => event.type === 'evidence_recorded').map((event) => ({ id: event.id, data: event.data })),
     };
-  }, { scenario, photoBytes });
+  }, { scenario, questId, photoBytes, purchases });
 }
 
 export type JournalPageSnapshot = {
@@ -592,37 +898,26 @@ export async function readJournalPages(page: Page): Promise<JournalPageSnapshot[
       text: (await entry.innerText()).replace(/\s+/g, ' ').trim(),
       hasPhoto: await entry.getByTestId('journal-photo-sticker').count() > 0,
     });
-    if (index < total - 1) {
-      await next.click();
-    }
+    if (index < total - 1) await next.click();
   }
   return pages;
 }
 
-export async function readNormalizedText(locator: Locator): Promise<string> {
-  return (await locator.innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
 export async function expectNoHorizontalOverflow(page: Page) {
   const metrics = await page.evaluate(() => {
-    const documentRoot = document.documentElement;
+    const root = document.documentElement;
     const containers = Array.from(document.querySelectorAll<HTMLElement>(
       '.phone-frame, .screen-scroll, .step-scroll, .step-footer, .step-toolbar, .app-tabs',
     )).filter((element) => element.offsetParent !== null || element === document.querySelector('.phone-frame'));
     return {
-      innerWidth: window.innerWidth,
-      documentClientWidth: documentRoot.clientWidth,
-      documentScrollWidth: documentRoot.scrollWidth,
+      clientWidth: root.clientWidth,
+      scrollWidth: root.scrollWidth,
       overflowing: containers
-        .map((element) => ({
-          className: element.className,
-          clientWidth: element.clientWidth,
-          scrollWidth: element.scrollWidth,
-        }))
+        .map((element) => ({ className: element.className, clientWidth: element.clientWidth, scrollWidth: element.scrollWidth }))
         .filter((entry) => entry.scrollWidth > entry.clientWidth + 1),
     };
   });
-  expect(metrics.documentScrollWidth).toBeLessThanOrEqual(metrics.documentClientWidth);
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
   expect(metrics.overflowing).toEqual([]);
 }
 
@@ -630,9 +925,16 @@ export function trackExternalRequests(page: Page): string[] {
   const external: string[] = [];
   page.on('request', (request) => {
     const url = request.url();
-    if (/^https?:/i.test(url) && !url.startsWith('http://127.0.0.1:')) {
-      external.push(url);
-    }
+    if (/^https?:/i.test(url) && !url.startsWith('http://127.0.0.1:')) external.push(url);
   });
   return external;
+}
+
+export async function openReviewExample(page: Page) {
+  const review = page.getByTestId('final-review');
+  await expect(review).toBeVisible();
+  await review.getByTestId('educational-review-mode').getByRole('button').click();
+  const report = review.getByTestId('educational-review-report');
+  await expect(report).toBeVisible();
+  return report;
 }

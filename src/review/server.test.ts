@@ -474,7 +474,7 @@ describe('server review mediator', () => {
       endpointHost: 'foundation-models.api.cloud.ru',
       model: 'GigaChat/GigaChat-4-708B-A41',
       requestedModel: 'GigaChat/GigaChat-4-708B-A41',
-      promptVersion: 'reviewer-v1',
+      promptVersion: 'reviewer-v2',
       questVersion: '0.4.0-educational',
       snapshotId: 'snapshot-test-1',
       timestamp: '2026-12-15T12:00:00.000Z',

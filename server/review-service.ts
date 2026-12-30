@@ -36,7 +36,7 @@ import {
   type TokenUsage,
 } from './providers/cloudru-gigachat';
 
-export const REVIEW_PROMPT_VERSION = 'reviewer-v1';
+export const REVIEW_PROMPT_VERSION = 'reviewer-v2';
 
 let cachedPrompt: string | null = null;
 

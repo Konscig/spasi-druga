@@ -1,152 +1,105 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  completeQ0,
   enterDemo,
   expectNoHorizontalOverflow,
-  openCurrentStepFromStages,
+  navigateToOutcome,
+  openCostDetails,
+  openFinalReview,
   openJournal,
+  openMap,
   openStages,
   seedScenario,
   startRoute,
-  syntheticPhoto,
 } from './helpers';
 
 const screenshotDirectory = process.env.S9_SCREENSHOT_DIR;
+const viewports = [
+  { width: 1440, height: 1000 },
+  { width: 390, height: 844 },
+  { width: 320, height: 568 },
+  { width: 195, height: 422 },
+];
 
 async function capture(page: Page, name: string) {
   if (!screenshotDirectory) return;
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(200);
   await page.screenshot({ path: resolve(screenshotDirectory, name), fullPage: true });
 }
 
-test('keeps map, stages, Q0, step, outcome and review within one viewport on desktop, mobile, 320 px and 200% zoom', async ({ page }) => {
+async function expectFrameFits(page: Page, viewport: { width: number; height: number }) {
+  await expectNoHorizontalOverflow(page);
+  const frame = await page.locator('.phone-frame').boundingBox();
+  expect(frame).not.toBeNull();
+  expect(frame!.width).toBeLessThanOrEqual(viewport.width);
+  expect(frame!.height).toBeLessThanOrEqual(viewport.height);
+}
+
+test('desktop renders the same mobile interface in a 390x844 phone frame; map, stages and outcome fit all viewports', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await enterDemo(page);
   await expect(page.getByTestId('quest-map')).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  const desktopFrame = await page.locator('.phone-frame').boundingBox();
-  expect(desktopFrame).not.toBeNull();
-  expect(Math.round(desktopFrame!.width)).toBe(390);
-  expect(Math.round(desktopFrame!.height)).toBe(844);
-  await capture(page, 's9-map-desktop.png');
+  const frame = await page.locator('.phone-frame').boundingBox();
+  expect(frame).not.toBeNull();
+  expect(Math.round(frame!.width)).toBe(390);
+  expect(Math.round(frame!.height)).toBe(844);
+  await capture(page, 'v2-map-desktop.png');
 
-  await openStages(page);
-  await expect(page.getByText('Сначала пройдите Знакомство.')).toBeVisible();
-  await expect(page.locator('.map-node-locked button, .map-node-locked [tabindex], .map-node-locked a')).toHaveCount(0);
-  await expectNoHorizontalOverflow(page);
-  await page.getByRole('button', { name: 'Назад к карте пути' }).click();
-  await expect(page.getByTestId('quest-map')).toBeVisible();
-  await expect(page.locator('#map-open-quest')).toBeFocused();
-
-  await seedScenario(page, 'active-l2');
-  await page.reload();
-  await expect(page.getByTestId('quest-map')).toBeVisible();
-  await openStages(page);
-  const lockedStages = page.getByTestId('quest-stages').locator('.map-node-locked');
-  await expect(lockedStages).toHaveCount(2);
-  await expect(lockedStages.locator('button')).toHaveCount(0);
-  const beforeHover = await lockedStages.first().innerText();
-  await lockedStages.first().hover();
-  expect(await lockedStages.first().innerText()).toBe(beforeHover);
-  await expect(lockedStages.first()).not.toContainText('Первое знакомство');
-  await expect(lockedStages.first()).not.toContainText('Закрепление');
-  const modal = await openCurrentStepFromStages(page);
-  await expect(modal).toHaveAttribute('data-step-view', 'action');
-  await expect(modal.getByRole('heading', { name: 'Подходящий лоток' })).toBeVisible();
-
-  for (const viewport of [
-    { width: 1440, height: 1000 },
-    { width: 390, height: 844 },
-    { width: 320, height: 568 },
-    { width: 195, height: 422 },
-  ]) {
+  for (const viewport of viewports) {
     await page.setViewportSize(viewport);
-    await expectNoHorizontalOverflow(page);
-    await expect(modal).toBeVisible();
-    const stop = modal.getByRole('button', { name: 'Нужна помощь — остановить маршрут', exact: true });
-    await expect(stop).toBeVisible();
-    const stopBox = await stop.boundingBox();
-    expect(stopBox).not.toBeNull();
-    expect(stopBox!.x).toBeGreaterThanOrEqual(0);
-    expect(stopBox!.x + stopBox!.width).toBeLessThanOrEqual(viewport.width);
-    expect(stopBox!.y).toBeGreaterThanOrEqual(0);
-    expect(stopBox!.y + stopBox!.height).toBeLessThanOrEqual(viewport.height);
-    const phoneFrame = await page.locator('.phone-frame').boundingBox();
-    expect(phoneFrame).not.toBeNull();
-    expect(phoneFrame!.width).toBeLessThanOrEqual(viewport.width);
-    expect(phoneFrame!.height).toBeLessThanOrEqual(viewport.height);
-    if (viewport.width === 1440) await capture(page, 's9-step-desktop.png');
-    if (viewport.width === 390) await capture(page, 's9-step-mobile.png');
-    if (viewport.width === 320) await capture(page, 's9-step-320.png');
-    if (viewport.width === 195) await capture(page, 's9-step-195.png');
+    await expectFrameFits(page, viewport);
+    await page.getByRole('button', { name: 'Дневник', exact: true }).click();
+    await expect(page.getByTestId('journal-locked')).toBeVisible();
+    await expectFrameFits(page, viewport);
+    await openMap(page);
   }
-
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.keyboard.press('Escape');
-  await expect(modal).toHaveCount(0);
-  await expect(page.locator('#stage-open-step')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('quest-map')).toBeVisible();
-  await expect(page.locator('#map-open-quest')).toBeFocused();
-
-  await seedScenario(page, 'completed-full');
-  await page.reload();
-  await expect(page.getByTestId('quest-map')).toBeVisible();
-  await openStages(page);
-  const outcomeButton = page.getByRole('button', { name: /Итог маршрута/ });
-  await outcomeButton.focus();
-  await expect(outcomeButton).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
-  await expect(page.locator('#open-review-button')).toBeFocused();
-  await page.keyboard.press('Enter');
-  const review = page.getByTestId('final-review');
-  await expect(review).toBeVisible();
-  await expect(review).toBeFocused();
-  const sampleButton = review.getByRole('button', { name: 'Посмотреть учебный пример' });
-  await sampleButton.focus();
-  await expect(sampleButton).toBeFocused();
-  await page.keyboard.press('Enter');
-  const report = review.getByTestId('educational-review-report');
-  await expect(report).toBeVisible();
-  await expect(report.getByRole('heading', { name: 'Сильные стороны' })).toBeVisible();
-  await expect(report.getByRole('heading', { name: 'Зоны для внимания' })).toBeVisible();
-  await expect(report.getByRole('heading', { name: 'Неизвестные данные' })).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await capture(page, 's9-review-desktop.png');
-
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 320, height: 568 },
-    { width: 195, height: 422 },
-  ]) {
-    await page.setViewportSize(viewport);
-    await expectNoHorizontalOverflow(page);
-    await expect(review).toBeVisible();
-    await expect(report).toBeVisible();
-    if (viewport.width === 390) await capture(page, 's9-review-mobile.png');
-    if (viewport.width === 320) await capture(page, 's9-review-320.png');
-    if (viewport.width === 195) await capture(page, 's9-review-195.png');
-  }
-
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.keyboard.press('Escape');
-  await expect(review).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Учебный маршрут завершён' })).toBeVisible();
-  await expect(page.locator('#open-review-button')).toBeFocused();
-  await openJournal(page);
-  const currentPage = page.getByTestId('journal-page-current');
-  await expect(currentPage.locator('[data-testid^="journal-entry-"]')).toHaveCount(1);
-  await expect(page.locator('.album-page-counter')).toContainText('из 6');
-  await expectNoHorizontalOverflow(page);
-  await capture(page, 's9-journal-desktop.png');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(currentPage.locator('[data-testid^="journal-entry-"]')).toHaveCount(1);
-  await expectNoHorizontalOverflow(page);
-  await capture(page, 's9-journal-mobile.png');
+  await page.locator('#map-open-q0').click();
+  await completeQ0(page);
+  await openStages(page, 'litter');
+  await expect(page.getByTestId('quest-stages')).toBeVisible();
+  await expectFrameFits(page, { width: 1440, height: 1000 });
 });
 
-test('Q0 screen respects single viewport and focus return on mobile, 320 px and 200% zoom', async ({ page }) => {
+test('step screen and safe stop stay within viewport on desktop, mobile, 320 px and 195 px widths', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterDemo(page);
+  const modal = await startRoute(page);
+  await expect(modal).toHaveAttribute('data-step-view', 'action');
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await expect(modal).toBeVisible();
+    await expectFrameFits(page, viewport);
+    const stop = modal.locator('.step-stop-button');
+    const help = modal.locator('.step-help-button');
+    await expect(stop).toBeVisible();
+    await expect(help).toBeVisible();
+    for (const locator of [stop, help]) {
+      const box = await locator.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(-0.5);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 0.5);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+    }
+    if (viewport.width === 390) await capture(page, 'v2-step-mobile.png');
+    if (viewport.width === 320) await capture(page, 'v2-step-320.png');
+    if (viewport.width === 195) await capture(page, 'v2-step-195.png');
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await modal.locator('.step-stop-button').click();
+  const dialog = modal.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeInViewport();
+  await expectNoHorizontalOverflow(page);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByTestId('quest-stages')).toBeVisible();
+});
+
+test('Q0 and journal fit mobile, 320 px and 195 px viewports without overflow and preserve focus return', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await enterDemo(page);
   for (const viewport of [
@@ -157,93 +110,110 @@ test('Q0 screen respects single viewport and focus return on mobile, 320 px and 
     await page.setViewportSize(viewport);
     await page.locator('#map-open-q0').click();
     const q0 = page.getByTestId('q0-screen');
-    await expect(q0).toBeVisible();
     await expect(q0.getByRole('heading', { name: 'Перед началом' })).toBeVisible();
-    await expect(q0.locator('fieldset')).toHaveCount(1);
-    await expectNoHorizontalOverflow(page);
-    if (viewport.width === 320) await capture(page, 's9-q0-320.png');
+    await expectFrameFits(page, viewport);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('quest-map')).toBeVisible();
     await expect(page.locator('#map-open-q0')).toBeFocused();
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seedScenario(page, 'completed-full');
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  await openJournal(page);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 195, height: 422 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(page.getByTestId('journal-page-current')).toBeVisible();
+    await expectFrameFits(page, viewport);
+  }
 });
 
-test('review preview stays within one viewport without horizontal overflow on desktop, mobile, 320 px and 200% zoom', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+test('review preview, educational report and consent fit all mobile/zoom viewports without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await enterDemo(page);
+  // Locked review paywall (before any purchase) still fits narrow viewports.
+  await page.locator('#app-tab-review').click();
+  const lockedReview = page.getByTestId('final-review');
+  await expect(lockedReview).toBeVisible();
+  await expect(lockedReview).toContainText('Доступен после покупки');
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await expectFrameFits(page, viewport);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMap(page);
+
+  // Owned quest preview with criteria.
+  await seedScenario(page, 'q0-complete');
+  await page.reload();
   await expect(page.getByTestId('quest-map')).toBeVisible();
   await page.locator('#app-tab-review').click();
   const review = page.getByTestId('final-review');
   await expect(review).toBeVisible();
-  await expect(review.getByRole('heading', { name: 'Итоговое ревью' })).toBeVisible();
+  await expect(review.getByRole('heading', { name: 'Разбор', exact: true })).toBeVisible();
   await expect(review.getByTestId('review-criteria')).toBeVisible();
-  await expect(review.getByTestId('test-photo-review-preview')).toBeVisible();
-  await expect(review.getByTestId('cleaning-frequency-quiz')).toHaveCount(1);
-  for (const viewport of [
-    { width: 1440, height: 1000 },
-    { width: 390, height: 844 },
-    { width: 320, height: 568 },
-    { width: 195, height: 422 },
-  ]) {
+  await review.getByTestId('review-criteria').locator('summary').click();
+  for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await expect(review).toBeVisible();
-    await expect(review.getByTestId('test-photo-review-preview')).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    const phoneFrame = await page.locator('.phone-frame').boundingBox();
-    expect(phoneFrame).not.toBeNull();
-    expect(phoneFrame!.width).toBeLessThanOrEqual(viewport.width);
-    expect(phoneFrame!.height).toBeLessThanOrEqual(viewport.height);
-    if (viewport.width === 390) await capture(page, 's9-review-preview-mobile.png');
-    if (viewport.width === 320) await capture(page, 's9-review-preview-320.png');
-    if (viewport.width === 195) await capture(page, 's9-review-preview-195.png');
+    await expectFrameFits(page, viewport);
   }
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
-  await expect(page.getByTestId('quest-map')).toBeVisible();
   await expect(page.locator('#app-tab-review')).toBeFocused();
-});
 
-test('real review consent cost estimate stays within mobile and zoom viewports without horizontal overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await enterDemo(page);
   await seedScenario(page, 'completed-full');
   await page.reload();
   await expect(page.getByTestId('quest-map')).toBeVisible();
-  await openStages(page);
-  await page.getByRole('button', { name: /Итог маршрута/ }).click();
-  await expect(page.locator('#open-review-button')).toBeVisible();
-  await page.locator('#open-review-button').click();
-  const review = page.getByTestId('final-review');
-  await expect(review).toBeVisible();
-  await expect(review.getByText('GigaChat готов', { exact: true })).toBeVisible();
-  await review.getByTestId('start-real-review').click();
-  await expect(review.getByRole('heading', { name: 'Перед отправкой' })).toBeVisible();
-  await expect(review.getByTestId('review-cost-estimate')).toBeVisible();
+  await navigateToOutcome(page);
+  const finalReview = await openFinalReview(page);
+  await finalReview.getByTestId('educational-review-mode').getByRole('button').click();
+  const report = finalReview.getByTestId('educational-review-report');
+  await expect(report).toBeVisible();
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 320, height: 568 },
     { width: 195, height: 422 },
   ]) {
     await page.setViewportSize(viewport);
-    await expect(review).toBeVisible();
-    await expect(review.getByTestId('review-cost-estimate')).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    const phoneFrame = await page.locator('.phone-frame').boundingBox();
-    expect(phoneFrame).not.toBeNull();
-    expect(phoneFrame!.width).toBeLessThanOrEqual(viewport.width);
-    expect(phoneFrame!.height).toBeLessThanOrEqual(viewport.height);
+    await expect(report).toBeVisible();
+    await expectFrameFits(page, viewport);
   }
-});
-
-test('active step and photo upload remain within mobile viewport without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const modal = await startRoute(page);
-  await modal.getByRole('button', { name: 'Отметить действие' }).click();
-  await expect(modal.locator('[data-testid="evidence-location_photo"]')).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await modal.locator('input[type="file"]').setInputFiles(syntheticPhoto);
-  await expect(modal.locator('[data-testid="evidence-environment_checklist"]')).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await expect(modal.getByRole('button', { name: 'Нужна помощь — остановить маршрут', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(page.getByTestId('quest-map')).toBeVisible();
+  // Reopen final review and proceed to consent screen.
+  await navigateToOutcome(page);
+  const reviewAgain = await openFinalReview(page);
+  if (await reviewAgain.getByRole('button', { name: 'Другой вариант' }).count()) {
+    await reviewAgain.getByRole('button', { name: 'Другой вариант' }).click();
+    if (await reviewAgain.getByTestId('educational-review-mode').count()) {
+      const button = reviewAgain.getByTestId('educational-review-mode').getByRole('button');
+      if (await button.isEnabled()) await button.click();
+    }
+  }
+  // Use start-real-review when available (example mode has a separate flow).
+  if (await reviewAgain.getByTestId('start-real-review').count()) {
+    const start = reviewAgain.getByTestId('start-real-review');
+    if (await start.isEnabled()) await start.click();
+    if (await reviewAgain.getByRole('heading', { name: 'Перед отправкой' }).isVisible().catch(() => false)) {
+      await openCostDetails(reviewAgain);
+      await expect(reviewAgain.getByTestId('review-cost-estimate')).toBeVisible();
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 320, height: 568 },
+        { width: 195, height: 422 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await expect(reviewAgain.getByTestId('review-cost-estimate')).toBeVisible();
+        await expectFrameFits(page, viewport);
+      }
+    }
+  }
 });

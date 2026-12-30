@@ -7,6 +7,11 @@ export type StoredSession = {
   id: 'current';
   questVersion: string;
   updatedAt: string;
+  /**
+   * Persisted as-is. Current format is AppState v2 from src/domain/app-state.ts
+   * (multi-quest); legacy single-quest QuestEngineState payloads remain readable
+   * and are migrated by migrateStoredState().
+   */
   state: unknown;
 };
 

@@ -68,7 +68,7 @@ export function ReviewCostNotice({
 
   return (
     <section
-      className="review-cost-notice"
+      className="panel stack review-cost-notice"
       data-testid="review-cost-estimate"
       aria-labelledby="review-cost-estimate-title"
     >
@@ -78,7 +78,7 @@ export function ReviewCostNotice({
         <li>{requestLine}</li>
       </ul>
       <p className="review-cost-total">{costLine}</p>
-      <p className="review-cost-note">Оценка до отправки; точные токены и стоимость появятся в отчёте после ответа GigaChat.</p>
+      <p className="review-cost-note">Оценка до отправки; точные токены и стоимость появятся в отчёте после ответа сервиса.</p>
     </section>
   );
 }

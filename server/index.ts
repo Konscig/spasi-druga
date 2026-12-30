@@ -8,12 +8,20 @@ import {
   type ReviewLogger,
   type ReviewServiceDeps,
 } from './review-service';
+import {
+  catalogResponse,
+  createDemoCheckout,
+  resolveCommerceSecret,
+  verifyDemoEntitlement,
+} from './commerce-service';
 
 export const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
 export const DEFAULT_REVIEW_SERVER_PORT = 8787;
 export const REVIEW_SERVER_HOST = '127.0.0.1';
 
-export type ReviewServerDeps = ReviewServiceDeps;
+export type ReviewServerDeps = ReviewServiceDeps & {
+  commerceSecret?: string;
+};
 
 class HttpRequestError extends Error {
   constructor(
@@ -55,10 +63,11 @@ function writeApiError(
   statusCode: number,
   code: string,
   message: string,
+  mode: 'real_ai' | 'commerce' = 'real_ai',
 ): void {
   writeJson(response, statusCode, {
     status: 'error',
-    mode: 'real_ai',
+    mode,
     error: { code, message },
   });
 }
@@ -123,6 +132,28 @@ export function createReviewHttpHandler(
 ): (request: IncomingMessage, response: ServerResponse) => void {
   const logger = deps.logger ?? createDefaultLogger();
   const resolvedDeps: ReviewServiceDeps = { ...deps, logger };
+  const commerceSecret = resolveCommerceSecret(deps.env ?? process.env, deps.commerceSecret);
+  if (commerceSecret.ephemeral) {
+    logger.info?.({ event: 'commerce_ephemeral_secret', status: 'warning' });
+  }
+  const COMMERCE_BODY_LIMIT = 8 * 1024;
+
+  async function readCommerceJson(request: IncomingMessage, response: ServerResponse): Promise<unknown | null> {
+    const contentType = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+    if (contentType !== 'application/json') {
+      writeApiError(response, 415, 'unsupported_media_type', 'Ожидается Content-Type: application/json.', 'commerce');
+      return null;
+    }
+    try {
+      return await readJsonBody(request, COMMERCE_BODY_LIMIT);
+    } catch (error) {
+      if (error instanceof HttpRequestError) {
+        writeApiError(response, error.status, error.code, error.message, 'commerce');
+        return null;
+      }
+      throw error;
+    }
+  }
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', `http://${REVIEW_SERVER_HOST}`);
@@ -135,6 +166,50 @@ export function createReviewHttpHandler(
         return;
       }
       writeJson(response, 200, getHealthResponse(resolvedDeps.env ?? process.env));
+      return;
+    }
+
+    if (url.pathname === '/api/commerce/catalog') {
+      if (method !== 'GET') {
+        response.setHeader('allow', 'GET');
+        writeApiError(response, 405, 'method_not_allowed', 'Метод не поддерживается.', 'commerce');
+        return;
+      }
+      writeJson(response, 200, catalogResponse());
+      return;
+    }
+
+    if (url.pathname === '/api/commerce/checkout') {
+      if (method !== 'POST') {
+        response.setHeader('allow', 'POST');
+        writeApiError(response, 405, 'method_not_allowed', 'Метод не поддерживается.', 'commerce');
+        return;
+      }
+      const body = await readCommerceJson(request, response);
+      if (body === null) return;
+      const result = createDemoCheckout(body, { secret: commerceSecret.secret });
+      if (!result.ok) {
+        writeApiError(response, result.status, result.code, result.message, 'commerce');
+        return;
+      }
+      writeJson(response, result.status, result.data);
+      return;
+    }
+
+    if (url.pathname === '/api/commerce/verify') {
+      if (method !== 'POST') {
+        response.setHeader('allow', 'POST');
+        writeApiError(response, 405, 'method_not_allowed', 'Метод не поддерживается.', 'commerce');
+        return;
+      }
+      const body = await readCommerceJson(request, response);
+      if (body === null) return;
+      const result = verifyDemoEntitlement(body, { secret: commerceSecret.secret });
+      if (!result.ok) {
+        writeApiError(response, result.status, result.code, result.message, 'commerce');
+        return;
+      }
+      writeJson(response, result.status, result.data);
       return;
     }
 

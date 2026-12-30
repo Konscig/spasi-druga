@@ -1,5 +1,5 @@
 import { stageIds, type QuestContent, type StageId } from './quest';
-import type { QuestEngineState, QuestEventRecord, SkillStatus } from './engine';
+import type { AnyQuestEngineState, QuestEventRecord, SkillStatus } from './engine';
 
 /**
  * Minimal structural photo shape so the journal can accept IndexedDB
@@ -47,26 +47,26 @@ const stageActivityEventTypes = new Set([
 ]);
 
 const skillStatusText: Record<SkillStatus, string> = {
-  unknown: 'неизвестно',
-  not_achieved: 'не достигнут',
-  partial: 'частично достигнут',
-  achieved: 'достигнут по правилу движка',
+  unknown: 'Пока не оценён',
+  not_achieved: 'Навык не освоен',
+  partial: 'Навык освоен частично',
+  achieved: 'Навык освоен',
 };
 
-type StopReason = NonNullable<QuestEngineState['stopReason']>;
+type StopReason = NonNullable<AnyQuestEngineState['stopReason']>;
 
 const stopReasonText: Record<StopReason, string> = {
-  risk_reported: 'отмечен риск для питомца; помощь важнее фото, таймера и ревью',
+  risk_reported: 'отмечен риск для питомца; помощь важнее фото, таймера и разбора',
   not_applicable: 'маршрут не подходит по ответам знакомства',
   user: 'остановка по выбору пользователя',
-  retry_limit: 'исчерпан учебный лимит повторов',
+  retry_limit: 'попытки на этапе закончились',
 };
 
 const stopReasonShortText: Record<StopReason, string> = {
   risk_reported: 'отмечен риск для питомца',
   not_applicable: 'маршрут не подходит по ответам знакомства',
   user: 'по выбору пользователя',
-  retry_limit: 'исчерпан учебный лимит повторов',
+  retry_limit: 'попытки на этапе закончились',
 };
 
 type PassedStage = {
@@ -128,7 +128,7 @@ function scanAssessments(events: QuestEventRecord[]): AssessmentScan {
 }
 
 function findTerminalEvent(
-  state: QuestEngineState,
+  state: AnyQuestEngineState,
   scan: AssessmentScan,
   quest: QuestContent,
 ): TerminalEvent | undefined {
@@ -178,7 +178,7 @@ function findTerminalEvent(
 }
 
 function resolveTerminalStageId(
-  state: QuestEngineState,
+  state: AnyQuestEngineState,
   scan: AssessmentScan,
   terminalEvent: TerminalEvent | undefined,
   quest: QuestContent,
@@ -222,7 +222,7 @@ function resolveTerminalStageId(
   return null;
 }
 
-function routeWasStarted(state: QuestEngineState): boolean {
+function routeWasStarted(state: AnyQuestEngineState): boolean {
   if (state.q0Status !== 'complete' || state.applicability !== 'applicable') return false;
   if (state.safety === 'clear') return true;
   // A later safety stop keeps the clear intake event that originally started the route.
@@ -258,28 +258,15 @@ function selectRepresentativePhoto(
   return undefined;
 }
 
-function q0Detail(state: QuestEngineState): string {
-  const applicability = state.applicability === 'applicable'
-    ? 'маршрут подходит по ответам'
-    : state.applicability === 'not_applicable'
-      ? 'маршрут не подходит по ответам'
-      : 'применимость не подтверждена';
-  const safety = state.safety === 'clear'
-    ? 'срочная помощь не отмечена'
-    : state.safety === 'risk_reported'
-      ? 'отмечена необходимость срочной помощи'
-      : 'безопасность не подтверждена';
-  const prefix = state.q0Status === 'complete'
-    ? 'Знакомство завершено'
-    : state.q0Status === 'needs_clarification'
-      ? 'Знакомство требует уточнения'
-      : 'Знакомство начато';
-  return `${prefix}: ${applicability}; ${safety}.`;
+function q0Detail(state: AnyQuestEngineState): string {
+  if (state.q0Status === 'complete') return 'Знакомство пройдено.';
+  if (state.q0Status === 'needs_clarification') return 'Знакомство требует уточнения.';
+  return 'Знакомство начато.';
 }
 
 function skillLabel(status: SkillStatus, quest: QuestContent): string {
   if (status === 'unknown' && quest.policyStatus === 'pending_expert_review') {
-    return 'неизвестно (критерий освоения не утверждён)';
+    return 'Пока не оценён';
   }
   return skillStatusText[status];
 }
@@ -290,7 +277,7 @@ function parseTime(at: string): number {
 }
 
 export function buildProgressJournal(
-  state: QuestEngineState,
+  state: AnyQuestEngineState,
   photos: JournalPhoto[],
   quest: QuestContent,
 ): ProgressJournalEntry[] {
@@ -313,7 +300,7 @@ export function buildProgressJournal(
       id: Q0_MILESTONE_ID,
       type: 'q0',
       at: q0Event.at,
-      title: 'Знакомство Q0',
+      title: 'Знакомство',
       detail: q0Detail(state),
     });
   }
@@ -327,7 +314,7 @@ export function buildProgressJournal(
         type: 'stage_passed',
         at: passed.at,
         title: `Этап пройден · ${stage.title}`,
-        detail: `Этап маршрута завершён. Учебных попыток: ${passed.attempts}. Навык оценивается отдельно.`,
+        detail: `Этап пройден. Попыток: ${passed.attempts}.`,
         stageId: stage.id,
         ...(photo ? { photo } : {}),
       });
@@ -343,7 +330,7 @@ export function buildProgressJournal(
       ? (scan.lastNotMet.get(stage.id)?.at ?? terminalAt)
       : (terminalEvent?.at ?? scan.lastNotMet.get(stage.id)?.at ?? terminalAt);
     const photo = selectRepresentativePhoto(stage.id, state.events, photos);
-    const attemptsNote = attempts > 0 ? ` Учебных попыток: ${attempts}.` : '';
+    const attemptsNote = attempts > 0 ? ` Попыток: ${attempts}.` : '';
 
     if (limitReached) {
       // The educational draft defines no approved repeat limit or achievement
@@ -357,8 +344,8 @@ export function buildProgressJournal(
           ? `Этап остановлен · ${stage.title}`
           : `Этап завершён без достижения · ${stage.title}`,
         detail: stoppedByLimit
-          ? `Учебный лимит повторов исчерпан, маршрут остановлен: этап не пройден, достижение не присвоено.${attemptsNote}`
-          : `Учебный лимит повторов исчерпан: этап не пройден, достижение не присвоено.${attemptsNote}`,
+          ? `Попытки на этапе закончились, маршрут остановлен: этап не пройден.${attemptsNote}`
+          : `Попытки на этапе закончились: этап не пройден.${attemptsNote}`,
         stageId: stage.id,
         ...(photo ? { photo } : {}),
       });
@@ -372,7 +359,7 @@ export function buildProgressJournal(
       type: 'stage_stopped',
       at: stageAt,
       title: `Этап остановлен · ${stage.title}`,
-      detail: `Маршрут остановлен: ${reasonText}. Этап не завершён, достижение не присвоено.${attemptsNote}`,
+      detail: `Маршрут остановлен: ${reasonText}. Этап не завершён.${attemptsNote}`,
       stageId: stage.id,
       ...(photo ? { photo } : {}),
     });
@@ -390,16 +377,16 @@ export function buildProgressJournal(
       title = 'Маршрут остановлен';
       const reason = state.stopReason ? stopReasonText[state.stopReason] : 'причина не указана';
       const stagePart = incompleteStage ? ` на этапе «${incompleteStage.title}»` : '';
-      detail = `Маршрут остановлен${stagePart}. Причина: ${reason}. Навык: ${skill}. Маршрут и освоение навыка оцениваются раздельно.`;
+      detail = `Маршрут остановлен${stagePart}. Причина: ${reason}. ${skill}.`;
     } else {
-      title = 'Учебный маршрут завершён';
+      title = 'Маршрут пройден';
       const allPassed = quest.stages.every((stage) => scan.passed.has(stage.id));
       if (incompleteStage) {
-        detail = `Маршрут завершён, но этап «${incompleteStage.title}» не пройден: исчерпан учебный лимит повторов, завершение без достижения. Навык: ${skill}. Маршрут и освоение навыка оцениваются раздельно.`;
+        detail = `Маршрут пройден не полностью: этап «${incompleteStage.title}» не пройден, попытки закончились. ${skill}.`;
       } else if (allPassed) {
-        detail = `Маршрут завершён: все этапы пройдены. Навык: ${skill}. Маршрут и освоение навыка оцениваются раздельно.`;
+        detail = `Маршрут пройден: все этапы пройдены. ${skill}.`;
       } else {
-        detail = `Маршрут завершён. Навык: ${skill}. Маршрут и освоение навыка оцениваются раздельно.`;
+        detail = `Маршрут пройден. ${skill}.`;
       }
     }
 

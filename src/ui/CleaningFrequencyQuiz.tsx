@@ -26,15 +26,15 @@ export function CleaningFrequencyQuiz() {
 
   return (
     <section
-      className="cleaning-quiz"
+      className="panel stack cleaning-quiz"
       data-testid="cleaning-frequency-quiz"
       aria-labelledby="cleaning-quiz-title"
     >
-      <p className="eyebrow quiz-eyebrow">Мини-вопрос про уборку</p>
-      <h3 id="cleaning-quiz-title" className="cleaning-quiz-title">Как часто будешь убирать наполнитель?</h3>
-      <fieldset className="choice-group quiz-options" aria-labelledby="cleaning-quiz-title">
+      <p className="kicker">Мини-вопрос про уборку</p>
+      <h3 id="cleaning-quiz-title" className="cleaning-quiz-title">Как часто будете убирать наполнитель?</h3>
+      <fieldset className="choices quiz-options" aria-labelledby="cleaning-quiz-title">
         {cleaningOptions.map((option) => (
-          <label className="choice-card" key={option.id}>
+          <label className="choice" key={option.id}>
             <input
               type="radio"
               name="cleaning-frequency-quiz"
@@ -51,7 +51,7 @@ export function CleaningFrequencyQuiz() {
       </fieldset>
       {feedback && (
         <div
-          className={`theory-feedback ${feedback === 'correct' ? 'theory-feedback-correct' : 'theory-feedback-wrong'}`}
+          className={feedback === 'correct' ? 'panel stack feedback-box is-correct' : 'notice stack feedback-box is-wrong'}
           role={feedback === 'correct' ? 'status' : 'alert'}
           data-testid="cleaning-quiz-feedback"
         >
@@ -62,12 +62,12 @@ export function CleaningFrequencyQuiz() {
               <SourceLinks sourceIds={['aafp-isfm-2014', 'cornell-house-soiling']} prefix="Источники:" />
             </>
           ) : (
-            <strong>Не совсем — попробуй ещё.</strong>
+            <strong>Не совсем — попробуйте ещё.</strong>
           )}
         </div>
       )}
       <button
-        className="primary-button full-button cleaning-quiz-submit"
+        className="btn primary"
         type="button"
         data-testid="cleaning-quiz-check"
         disabled={!selectedOption}

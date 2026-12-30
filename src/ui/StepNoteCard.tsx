@@ -1,42 +1,50 @@
 import { staticHintForComment, type StepCopyId } from './stepCopy';
 
 type StepNoteCardProps = {
-  stepId: StepCopyId;
+  stepId?: StepCopyId;
   evidenceKind?: string;
   revisitingUnknown?: boolean;
   note?: string;
+  text?: string;
+  label?: string;
 };
 
-export function StepNoteCard({ stepId, evidenceKind, revisitingUnknown = false, note }: StepNoteCardProps) {
-  let text: string;
-  if (note) {
-    text = note;
+function revisitHint(evidenceKind?: string): string {
+  if (evidenceKind && ['location_photo', 'tray_photo', 'care_photo', 'coat_photo', 'tool_photo', 'safe_place_photo', 'harness_photo'].includes(evidenceKind)) {
+    return 'Загрузите фото ещё раз: выберите файл ниже. Если точных данных нет — можно остановить маршрут.';
+  }
+  if (evidenceKind && ['environment_checklist', 'coat_checklist', 'home_checklist'].includes(evidenceKind)) {
+    return 'Отметьте выполненные условия заново. Если точных данных нет — можно остановить маршрут.';
+  }
+  if (evidenceKind === 'knowledge_check') {
+    return 'Выберите верный вариант ответа. Если точных данных нет — можно остановить маршрут.';
+  }
+  return 'Добавьте короткую запись. Если точных данных нет — можно остановить маршрут.';
+}
+
+export function StepNoteCard({ stepId, evidenceKind, revisitingUnknown = false, note, text, label = 'Подсказка' }: StepNoteCardProps) {
+  let resolvedText: string;
+  if (text) {
+    resolvedText = text;
+  } else if (note) {
+    resolvedText = note;
   } else if (revisitingUnknown) {
-    if (evidenceKind && ['location_photo', 'tray_photo', 'care_photo'].includes(evidenceKind)) {
-      text = 'Загрузите фото ещё раз: выберите файл ниже. Если точных данных нет — можно остановить маршрут.';
-    } else if (evidenceKind === 'environment_checklist') {
-      text = 'Отметьте выполненные условия заново и нажмите «Отметить». Если точных данных нет — можно остановить маршрут.';
-    } else if (evidenceKind === 'knowledge_check') {
-      text = 'Выберите верный вариант ответа. Если точных данных нет — можно остановить маршрут.';
-    } else {
-      text = 'Уточните это свидетельство текстом. Если точных данных нет — можно остановить маршрут.';
-    }
+    resolvedText = revisitHint(evidenceKind);
+  } else if (stepId) {
+    resolvedText = staticHintForComment(stepId, evidenceKind);
   } else {
-    text = staticHintForComment(stepId, evidenceKind);
+    resolvedText = '';
   }
 
   return (
     <aside
-      className="step-note step-note-draft"
-      aria-label="Учебная подсказка"
+      className="step-note"
+      aria-label={label}
       data-testid="step-comment"
       data-comment-source="static"
     >
-      <span className="step-note-mark" aria-hidden="true">“</span>
-      <div className="step-note-body">
-        <span className="step-note-label">Учебная подсказка</span>
-        <p className="step-note-text">{text}</p>
-      </div>
+      <p className="kicker">{label}</p>
+      <p>{resolvedText}</p>
     </aside>
   );
 }

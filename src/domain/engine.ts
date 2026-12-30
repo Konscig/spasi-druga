@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { evidenceKinds, stageIds, type EvidenceKind, type QuestContent, type StageId } from './quest';
+import {
+  evidenceKinds,
+  stageIds,
+  type EvidenceKind,
+  type LitterEvidenceKind,
+  type QuestContent,
+  type StageId,
+} from './quest';
 
 export type RouteStatus = 'not_started' | 'active' | 'completed' | 'stopped';
 export type SkillStatus = 'unknown' | 'not_achieved' | 'partial' | 'achieved';
@@ -39,7 +46,7 @@ export const engineTestParametersSchema = z.object({
 export type EngineTestParameters = z.infer<typeof engineTestParametersSchema>;
 type TestStageRule = z.infer<typeof testStageRuleSchema>;
 
-export type QuestEngineState = {
+export type QuestEngineState<K extends EvidenceKind = LitterEvidenceKind> = {
   questId: string;
   questVersion: string;
   routeStatus: RouteStatus;
@@ -53,14 +60,16 @@ export type QuestEngineState = {
   stageStatus: StageStatus;
   completedAttempts: Partial<Record<StageId, number>>;
   actionRecorded: boolean;
-  evidenceKinds: EvidenceKind[];
-  unknownEvidenceKinds: EvidenceKind[];
+  evidenceKinds: K[];
+  unknownEvidenceKinds: K[];
   waitUntil: number | null;
   stopReason: 'risk_reported' | 'not_applicable' | 'user' | 'retry_limit' | null;
   events: QuestEventRecord[];
 };
 
-export const questEngineStateSchema = z.object({
+export type AnyQuestEngineState = QuestEngineState<EvidenceKind>;
+
+const questEngineStateBaseSchema = z.object({
   questId: z.string().min(1),
   questVersion: z.string().min(1),
   routeStatus: z.enum(['not_started', 'active', 'completed', 'stopped']),
@@ -103,6 +112,12 @@ export const questEngineStateSchema = z.object({
     context.addIssue({ code: 'custom', path: ['waitUntil'], message: 'Wait time must match the observing state.' });
   }
 });
+
+// Runtime validation accepts every registered evidence kind. The default
+// exported schema is typed with the legacy litter evidence kinds so the current
+// UI keeps compiling until it is migrated to the data-driven evidence map.
+export const questEngineStateSchema = questEngineStateBaseSchema as unknown as z.ZodType<QuestEngineState>;
+export const questEngineStateWideSchema = questEngineStateBaseSchema as unknown as z.ZodType<AnyQuestEngineState>;
 
 export type QuestEventRecord = {
   id: string;
@@ -161,17 +176,22 @@ export type EngineBlockReason =
   | 'review_already_pending'
   | 'review_not_pending';
 
-export type EngineResult = {
-  state: QuestEngineState;
+export type EngineResult<K extends EvidenceKind = LitterEvidenceKind> = {
+  state: QuestEngineState<K>;
   outcome: 'applied' | 'blocked' | 'ignored';
   reason?: EngineBlockReason;
 };
+
+type EngineResultWide = EngineResult<EvidenceKind>;
+type EngineState = AnyQuestEngineState;
 
 function isoTime(now: number): string {
   return new Date(now).toISOString();
 }
 
-export function createInitialQuestState(quest: QuestContent): QuestEngineState {
+export function createInitialQuestState<K extends EvidenceKind = LitterEvidenceKind>(
+  quest: QuestContent,
+): QuestEngineState<K> {
   return {
     questId: quest.questId,
     questVersion: quest.version,
@@ -237,11 +257,11 @@ function eventData(event: QuestEvent): Record<string, string | number | boolean 
 }
 
 function appendEvent(
-  state: QuestEngineState,
+  state: EngineState,
   type: string,
   data: Record<string, string | number | boolean | null>,
   now: number,
-): QuestEngineState {
+): EngineState {
   return {
     ...state,
     events: [...state.events, {
@@ -254,11 +274,11 @@ function appendEvent(
 }
 
 function block(
-  state: QuestEngineState,
+  state: EngineState,
   reason: EngineBlockReason,
   event: QuestEvent,
   now: number,
-): EngineResult {
+): EngineResultWide {
   return {
     state: appendEvent(state, 'command_blocked', { command: event.type, reason }, now),
     outcome: 'blocked',
@@ -267,12 +287,12 @@ function block(
 }
 
 function apply(
-  state: QuestEngineState,
+  state: EngineState,
   event: QuestEvent,
   now: number,
-  changes: Partial<QuestEngineState> = {},
+  changes: Partial<EngineState> = {},
   extraData: Record<string, string | number | boolean | null> = {},
-): EngineResult {
+): EngineResultWide {
   return {
     state: appendEvent({ ...state, ...changes }, event.type.toLowerCase(), {
       ...eventData(event),
@@ -283,12 +303,12 @@ function apply(
 }
 
 function stop(
-  state: QuestEngineState,
-  reason: NonNullable<QuestEngineState['stopReason']>,
+  state: EngineState,
+  reason: NonNullable<EngineState['stopReason']>,
   event: QuestEvent,
   now: number,
-  changes: Partial<QuestEngineState> = {},
-): EngineResult {
+  changes: Partial<EngineState> = {},
+): EngineResultWide {
   return apply(state, event, now, {
     ...changes,
     routeStatus: 'stopped',
@@ -299,14 +319,14 @@ function stop(
   }, state.currentStageId === null ? {} : { stageId: state.currentStageId });
 }
 
-function activeGate(state: QuestEngineState, event: QuestEvent, now: number): EngineResult | null {
+function activeGate(state: EngineState, event: QuestEvent, now: number): EngineResultWide | null {
   if (state.routeStatus !== 'active') return block(state, 'route_not_active', event, now);
   if (state.safety !== 'clear') return block(state, 'safety_not_clear', event, now);
   if (state.applicability !== 'applicable') return block(state, 'applicability_not_confirmed', event, now);
   return null;
 }
 
-function matchingStage(state: QuestEngineState, stageId: StageId, event: QuestEvent, now: number): EngineResult | null {
+function matchingStage(state: EngineState, stageId: StageId, event: QuestEvent, now: number): EngineResultWide | null {
   return state.currentStageId === stageId ? null : block(state, 'stage_mismatch', event, now);
 }
 
@@ -314,13 +334,13 @@ function stageRule(policy: EngineTestParameters | undefined, stageId: StageId): 
   return policy?.stageRules[stageId];
 }
 
-export function reduceQuest(
-  state: QuestEngineState,
+function reduceQuestState(
+  state: EngineState,
   event: QuestEvent,
   quest: QuestContent,
   now: number,
   testParameters?: EngineTestParameters,
-): EngineResult {
+): EngineResultWide {
   if (!Number.isFinite(now) || Math.abs(now) > 8.64e15) {
     return { state, outcome: 'blocked', reason: 'invalid_clock' };
   }
@@ -337,7 +357,7 @@ export function reduceQuest(
   const policy = parsedPolicy?.success ? parsedPolicy.data : undefined;
 
   if (event.type === 'Q0_DRAFT_UPDATED') {
-    const changes: Partial<QuestEngineState> = {
+    const changes: Partial<EngineState> = {
       ...(event.applicability ? { applicability: event.applicability } : {}),
       ...(event.safety ? { safety: event.safety } : {}),
       ...(event.profile ? {
@@ -399,7 +419,7 @@ export function reduceQuest(
     }
 
     const complete = event.applicability === 'applicable' && event.safety === 'clear';
-    const changes: Partial<QuestEngineState> = {
+    const changes: Partial<EngineState> = {
       q0Status: complete ? 'complete' : 'needs_clarification',
       applicability: event.applicability,
       safety: event.safety,
@@ -569,4 +589,20 @@ export function reduceQuest(
   }
 
   return { state, outcome: 'ignored' };
+}
+
+export function reduceQuest<K extends EvidenceKind = LitterEvidenceKind>(
+  state: QuestEngineState<K>,
+  event: QuestEvent,
+  quest: QuestContent,
+  now: number,
+  testParameters?: EngineTestParameters,
+): EngineResult<K> {
+  return reduceQuestState(
+    state as unknown as EngineState,
+    event,
+    quest,
+    now,
+    testParameters,
+  ) as unknown as EngineResult<K>;
 }

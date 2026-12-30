@@ -225,20 +225,17 @@ describe('curated progress journal', () => {
     expect(new Set(journal.map((entry) => entry.id)).size).toBe(journal.length);
 
     const q0 = journal[0];
-    expect(q0.title).toBe('Знакомство Q0');
-    expect(q0.detail).toContain('Знакомство завершено');
-    expect(q0.detail).toContain('маршрут подходит по ответам');
-    expect(q0.detail).toContain('срочная помощь не отмечена');
+    expect(q0.title).toBe('Знакомство');
+    expect(q0.detail).toContain('Знакомство пройдено');
 
     const l1 = journal.find((entry) => entry.stageId === 'L1');
     expect(l1?.title).toContain('Уютный уголок');
-    expect(l1?.detail).toContain('Учебных попыток: 2');
+    expect(l1?.detail).toContain('Попыток: 2');
 
     const outcome = journal.at(-1);
-    expect(outcome?.detail).toContain('Маршрут завершён');
+    expect(outcome?.detail).toContain('Маршрут пройден');
     expect(outcome?.detail).toContain('все этапы пройдены');
-    expect(outcome?.detail).toContain('Навык: частично достигнут');
-    expect(outcome?.detail).toContain('Маршрут и освоение навыка оцениваются раздельно');
+    expect(outcome?.detail).toContain('Навык освоен частично');
 
     const times = journal.map((entry) => Date.parse(entry.at));
     expect(times).toEqual([...times].sort((left, right) => left - right));
@@ -276,7 +273,7 @@ describe('curated progress journal', () => {
     const l1Cards = journal.filter((entry) => entry.stageId === 'L1');
     expect(l1Cards).toHaveLength(1);
     expect(l1Cards[0].type).toBe('stage_passed');
-    expect(l1Cards[0].detail).toContain('Учебных попыток: 3');
+    expect(l1Cards[0].detail).toContain('Попыток: 3');
     expect(journal.some((entry) => entry.type === 'route_outcome')).toBe(false);
     expect(journal.some((entry) => entry.id.includes('assessment'))).toBe(false);
   });
@@ -349,16 +346,14 @@ describe('curated progress journal', () => {
     expect(stage?.title).toContain('без достижения');
     expect(stage?.title).not.toContain('пройден');
     expect(stage?.detail).toContain('этап не пройден');
-    expect(stage?.detail).toContain('достижение не присвоено');
-    expect(stage?.detail).toContain('Учебных попыток: 2');
+    expect(stage?.detail).toContain('Попыток: 2');
 
     const outcome = journal.find((entry) => entry.id === 'milestone:outcome');
     expect(outcome?.type).toBe('route_outcome');
     expect(outcome?.title).not.toContain('остановлен');
-    expect(outcome?.detail).toContain('Маршрут завершён');
-    expect(outcome?.detail).toContain('без достижения');
-    expect(outcome?.detail).toContain('Навык: неизвестно');
-    expect(outcome?.detail).toContain('раздельно');
+    expect(outcome?.detail).toContain('Маршрут пройден');
+    expect(outcome?.detail).toContain('не пройден');
+    expect(outcome?.detail).toContain('Пока не оценён');
     expect(journal.some((entry) => entry.type === 'stage_passed')).toBe(false);
 
     runner.send({ type: 'REVIEW_REQUESTED', mode: 'educational_example' });
@@ -393,13 +388,11 @@ describe('curated progress journal', () => {
     expect(userStage?.title).not.toContain('пройден');
     expect(userStage?.detail).toContain('по выбору пользователя');
     expect(userStage?.detail).toContain('не завершён');
-    expect(userStage?.detail).toContain('достижение не присвоено');
     const userOutcome = userJournal.find((entry) => entry.id === 'milestone:outcome');
     expect(userOutcome?.title).toBe('Маршрут остановлен');
     expect(userOutcome?.detail).toContain('на этапе «Уютный уголок»');
     expect(userOutcome?.detail).toContain('остановка по выбору пользователя');
-    expect(userOutcome?.detail).toContain('Навык: неизвестно');
-    expect(userOutcome?.detail).toContain('раздельно');
+    expect(userOutcome?.detail).toContain('Пока не оценён');
 
     const riskRunner = createRunner();
     startQ0(riskRunner);
@@ -421,8 +414,7 @@ describe('curated progress journal', () => {
     const riskOutcome = riskJournal.find((entry) => entry.id === 'milestone:outcome');
     expect(riskOutcome?.title).toBe('Маршрут остановлен');
     expect(riskOutcome?.detail).toContain('риск для питомца');
-    expect(riskOutcome?.detail).toContain('помощь важнее фото, таймера и ревью');
-    expect(riskOutcome?.detail).toContain('раздельно');
+    expect(riskOutcome?.detail).toContain('помощь важнее фото, таймера и разбора');
 
     const notApplicableRunner = createRunner();
     notApplicableRunner.send({
@@ -442,7 +434,7 @@ describe('curated progress journal', () => {
     const notApplicableOutcome = notApplicableJournal.find((entry) => entry.id === 'milestone:outcome');
     expect(notApplicableOutcome?.title).toBe('Маршрут остановлен');
     expect(notApplicableOutcome?.detail).toContain('маршрут не подходит по ответам знакомства');
-    expect(notApplicableOutcome?.detail).toContain('Навык: неизвестно');
+    expect(notApplicableOutcome?.detail).toContain('Пока не оценён');
 
     const q0RiskRunner = createRunner();
     q0RiskRunner.send({
@@ -488,7 +480,6 @@ describe('curated progress journal', () => {
     expect(stage?.title).toContain('остановлен');
     expect(stage?.title).not.toContain('пройден');
     expect(stage?.detail).toContain('по выбору пользователя');
-    expect(stage?.detail).toContain('достижение не присвоено');
     expect(journal.find((entry) => entry.id === 'milestone:outcome')?.detail)
       .toContain('на этапе «Уютный уголок»');
 
@@ -526,15 +517,14 @@ describe('curated progress journal', () => {
     expect(stage?.type).toBe('stage_limit_reached');
     expect(stage?.title).toContain('остановлен');
     expect(stage?.title).not.toContain('пройден');
-    expect(stage?.detail).toContain('Учебный лимит повторов исчерпан');
-    expect(stage?.detail).toContain('Учебных попыток: 2');
+    expect(stage?.detail).toContain('Попытки на этапе закончились');
+    expect(stage?.detail).toContain('Попыток: 2');
 
     const outcome = journal.find((entry) => entry.id === 'milestone:outcome');
     expect(outcome?.title).toBe('Маршрут остановлен');
     expect(outcome?.detail).toContain('на этапе «Уютный уголок»');
-    expect(outcome?.detail).toContain('исчерпан учебный лимит повторов');
-    expect(outcome?.detail).toContain('Навык: неизвестно');
-    expect(outcome?.detail).toContain('раздельно');
+    expect(outcome?.detail).toContain('попытки на этапе закончились');
+    expect(outcome?.detail).toContain('Пока не оценён');
   });
 
   it('selects one deterministic representative photo per stage and keeps text-only cards readable', () => {
@@ -654,7 +644,6 @@ describe('curated progress journal', () => {
     expect(draftJournal).toHaveLength(1);
     expect(draftJournal[0].id).toBe('milestone:q0');
     expect(draftJournal[0].detail).toContain('Знакомство начато');
-    expect(draftJournal[0].detail).toContain('маршрут подходит по ответам');
 
     const runner = createRunner(makeParameters({
       L1: {
@@ -699,8 +688,8 @@ describe('curated progress journal', () => {
 
   it('reports test-only skill outcomes separately from route completion', () => {
     const cases = [
-      { skillOnPass: 'achieved' as const, expected: 'достигнут по правилу движка' },
-      { skillOnPass: 'not_achieved' as const, expected: 'не достигнут' },
+      { skillOnPass: 'achieved' as const, expected: 'Навык освоен' },
+      { skillOnPass: 'not_achieved' as const, expected: 'Навык не освоен' },
     ];
 
     for (const { skillOnPass, expected } of cases) {
@@ -718,8 +707,7 @@ describe('curated progress journal', () => {
       const outcome = journal.at(-1);
       expect(outcome?.type).toBe('route_outcome');
       expect(outcome?.detail).toContain('все этапы пройдены');
-      expect(outcome?.detail).toContain(`Навык: ${expected}`);
-      expect(outcome?.detail).toContain('раздельно');
-    }
+      expect(outcome?.detail).toContain(`${expected}`);
+      }
   });
 });

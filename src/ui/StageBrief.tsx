@@ -1,9 +1,10 @@
 import type { StageId } from '../domain/quest';
-import { SourcesNote, StageSources } from './evidenceSources';
+import { EDUCATIONAL_SOURCES_NOTE, SourceLinks } from './evidenceSources';
 
 type BriefStage = {
   id: StageId;
   title: string;
+  sources: readonly string[];
   brief: {
     now: string;
     todo: string;
@@ -13,24 +14,29 @@ type BriefStage = {
 
 function StageBriefBlocks({ stage }: { stage: BriefStage }) {
   return (
-    <div className="stage-brief-blocks">
-      <div className="stage-brief-row">
-        <span className="stage-brief-label">Сейчас</span>
-        <p>{stage.brief.now}</p>
-      </div>
-      <div className="stage-brief-row">
-        <span className="stage-brief-label">Что сделать</span>
-        <p>{stage.brief.todo}</p>
-      </div>
-      <div className="stage-brief-row">
-        <span className="stage-brief-label">Результат</span>
-        <p>{stage.brief.result}</p>
-      </div>
-      <div className="stage-brief-sources">
-        <StageSources stageId={stage.id} />
-        <SourcesNote />
-      </div>
-    </div>
+    <>
+      <dl className="panel flush stage-brief-blocks">
+        <div className="stage-brief-row">
+          <dt>Сейчас</dt>
+          <dd>{stage.brief.now}</dd>
+        </div>
+        <div className="stage-brief-row">
+          <dt>Что сделать</dt>
+          <dd>{stage.brief.todo}</dd>
+        </div>
+        <div className="stage-brief-row">
+          <dt>Результат</dt>
+          <dd>{stage.brief.result}</dd>
+        </div>
+      </dl>
+      <details className="sources-details">
+        <summary>Источники</summary>
+        <div className="sources-body">
+          <SourceLinks sourceIds={stage.sources} prefix="" />
+          <p className="quiet small">{EDUCATIONAL_SOURCES_NOTE}</p>
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -42,8 +48,8 @@ export function StageBriefFull({
   stageNumber: number;
 }) {
   return (
-    <div className="step-content stage-brief-full" data-testid="stage-brief">
-      <p className="eyebrow">Этап {stageNumber} из 4 · Справка</p>
+    <div className="step-content stack stage-brief-full" data-testid="stage-brief" data-stage-number={stageNumber}>
+      <p className="kicker">Справка</p>
       <h1 id="active-task-title">{stage.title}</h1>
       <StageBriefBlocks stage={stage} />
     </div>
@@ -58,9 +64,9 @@ export function StageBriefCollapsed({
   stageNumber: number;
 }) {
   return (
-    <details className="stage-brief-collapsed" data-testid="stage-brief-collapsed">
-      <summary>Этап {stageNumber} из 4 · {stage.title} — справка</summary>
-      <div className="stage-brief-collapsed-body">
+    <details className="brief-collapsed" data-testid="stage-brief-collapsed" data-stage-number={stageNumber}>
+      <summary>Справка этапа</summary>
+      <div className="stack stage-brief-collapsed-body">
         <StageBriefBlocks stage={stage} />
       </div>
     </details>

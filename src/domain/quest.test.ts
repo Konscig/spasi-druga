@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { evidenceKinds, isEducationalDraft, quest, questDefinitionSchema } from './quest';
+import {
+  defaultQuestId,
+  evidenceKinds,
+  getQuestById,
+  isEducationalDraft,
+  litterEvidenceKinds,
+  quest,
+  questDefinitionSchema,
+  quests,
+} from './quest';
 
 describe('quest fixture', () => {
   it('keeps the unreviewed quest explicitly marked as an educational draft', () => {
@@ -74,5 +83,133 @@ describe('quest fixture', () => {
       return copy;
     });
     expect(questDefinitionSchema.safeParse(missingTheory).success).toBe(false);
+  });
+
+  it('is self-contained with display metadata, evidence definitions, criteria, and sources', () => {
+    expect(quest.theme).toBe('litter');
+    expect(quest.tagline.trim()).not.toBe('');
+    expect(quest.hero).toBe('litter');
+
+    for (const kind of litterEvidenceKinds) {
+      const definition = quest.evidence[kind];
+      expect(definition, `missing evidence definition for ${kind}`).toBeDefined();
+      expect(definition?.label.trim()).not.toBe('');
+      expect(definition?.hint.trim()).not.toBe('');
+    }
+    expect(quest.evidence.environment_checklist?.type).toBe('checklist');
+    expect(quest.evidence.environment_checklist?.items?.length).toBe(4);
+    expect(quest.evidence.location_photo?.type).toBe('photo');
+    expect(quest.evidence.knowledge_check?.type).toBe('knowledge_check');
+
+    expect(quest.reviewCriteria.map(({ id }) => id)).toEqual([
+      'C01', 'C02', 'C03', 'C04.1', 'C04.2', 'C04.3', 'C05', 'C06',
+    ]);
+    expect(quest.reviewSources).toEqual([
+      'aafp-isfm-2014', 'aafp-isfm-2013', 'cornell-house-soiling',
+    ]);
+    expect(quest.stages.map(({ sources }) => sources)).toEqual([
+      ['cornell-house-soiling', 'aafp-isfm-2014', 'aafp-isfm-2013'],
+      ['aafp-isfm-2014', 'cornell-house-soiling'],
+      ['aafp-isfm-2013', 'aafp-isfm-2014', 'cornell-house-soiling'],
+      ['aafp-isfm-2014', 'cornell-house-soiling'],
+    ]);
+
+    for (const stage of quest.stages) {
+      for (const kind of stage.candidateEvidenceKinds) {
+        expect(quest.evidence[kind]).toBeDefined();
+      }
+    }
+  });
+
+  it('extends evidence kinds for future quests while keeping the litter kinds', () => {
+    for (const kind of litterEvidenceKinds) {
+      expect(evidenceKinds).toContain(kind);
+    }
+    for (const kind of [
+      'coat_photo', 'grooming_checklist', 'brush_answers', 'grooming_mark',
+      'session_photo', 'grooming_observations', 'safety_checklist', 'gear_photo',
+      'harness_answers', 'harness_mark', 'walk_photo', 'walk_observations',
+    ]) {
+      expect(evidenceKinds).toContain(kind);
+    }
+    expect(new Set(evidenceKinds).size).toBe(evidenceKinds.length);
+  });
+
+  it('registers quests and looks them up by id', () => {
+    expect(defaultQuestId).toBe(quest.questId);
+    expect(quests.length).toBeGreaterThanOrEqual(1);
+    expect(quests.map(({ questId }) => questId)).toContain(quest.questId);
+    expect(getQuestById(quest.questId)?.title).toBe(quest.title);
+    expect(getQuestById('missing-quest')).toBeUndefined();
+  });
+
+  it('validates a future quest with arbitrary criterion ids and new evidence kinds', () => {
+    const futureQuest = {
+      ...quest,
+      questId: 'fur-test',
+      version: '0.1.0-test',
+      theme: 'fur',
+      evidence: {
+        coat_photo: { type: 'photo', label: 'Фото шерсти', hint: 'Сфотографируйте шерсть.' },
+        grooming_checklist: {
+          type: 'checklist',
+          label: 'Условия расчёсывания',
+          hint: 'Отметьте условия.',
+          items: ['Спокойное место'],
+        },
+        brush_answers: { type: 'text', label: 'Инструменты', hint: 'Опишите инструменты.' },
+        session_photo: { type: 'photo', label: 'Фото сеанса', hint: 'Сфотографируйте сеанс.' },
+        knowledge_check: { type: 'knowledge_check', label: 'Проверь себя', hint: 'Выберите ответ.' },
+      },
+      reviewCriteria: [
+        {
+          id: 'FUR-01',
+          label: 'Спокойное поведение',
+          allowedEvidenceKinds: ['coat_photo', 'session_photo'],
+          requiredEvidenceKinds: ['session_photo'],
+        },
+      ],
+      reviewSources: ['future-source'],
+      stages: quest.stages.map((stage, index) => ({
+        ...stage,
+        sources: ['future-source'],
+        candidateEvidenceKinds: [
+          ...(index === 0
+            ? ['coat_photo', 'grooming_checklist']
+            : index === 1
+              ? ['brush_answers', 'coat_photo']
+              : ['session_photo']),
+          'knowledge_check',
+        ],
+      })),
+    };
+    expect(questDefinitionSchema.safeParse(futureQuest).success).toBe(true);
+  });
+
+  it('rejects missing evidence definitions, checklist without items, and invalid criteria', () => {
+    const missingEvidence = structuredClone(quest) as Record<string, unknown>;
+    delete (missingEvidence.evidence as Record<string, unknown>).location_photo;
+    expect(questDefinitionSchema.safeParse(missingEvidence).success).toBe(false);
+
+    const checklistWithoutItems = structuredClone(quest) as Record<string, unknown>;
+    delete ((checklistWithoutItems.evidence as Record<string, unknown>).environment_checklist as Record<string, unknown>).items;
+    expect(questDefinitionSchema.safeParse(checklistWithoutItems).success).toBe(false);
+
+    const duplicateCriteria = {
+      ...quest,
+      reviewCriteria: [quest.reviewCriteria[0], quest.reviewCriteria[0]],
+    };
+    expect(questDefinitionSchema.safeParse(duplicateCriteria).success).toBe(false);
+
+    const requiredNotAllowed = {
+      ...quest,
+      reviewCriteria: [{
+        id: 'X01',
+        label: 'Критерий',
+        allowedEvidenceKinds: ['location_photo'],
+        requiredEvidenceKinds: ['tray_photo'],
+      }],
+    };
+    expect(questDefinitionSchema.safeParse(requiredNotAllowed).success).toBe(false);
   });
 });

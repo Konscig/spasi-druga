@@ -1,12 +1,13 @@
 /*
- * «Спаси друга» design tokens — S9
- * Approved palette, typography, spacing, radii and motion.
+ * «Спаси друга» design tokens — v2 «Живой альбом заботы»
+ * Base palette, typography, spacing, radii and motion approved 2026-12-15;
+ * v2 chapter accents and album shadows added 2026-12-31.
  * This is the only file allowed to contain raw color hex values.
  */
 :root {
   color-scheme: light;
 
-  /* Palette (approved 2026-12-15) */
+  /* Palette */
   --color-bg-paper: #FFF9EF;
   --color-bg-surface: #FFFDF8;
   --color-ink: #26352D;
@@ -28,17 +29,30 @@
   --color-sky: #DCEBF2;
   --color-focus: #2F6B7A;
 
+  /* v2 chapter accents and album surfaces */
+  --chapter-home-paper: #E5EDDB;
+  --chapter-home-ink: var(--color-primary);
+  --chapter-fur-paper: var(--color-coral-surface);
+  --chapter-fur-ink: var(--color-coral-ink);
+  --chapter-outside-paper: var(--color-sky);
+  --chapter-outside-ink: #275C62;
+  --album-backing: #EFE4CC;
+  --stamp-radius: 24px;
+  --shadow-album: 0 5px 12px rgb(38 53 45 / 12%);
+  --shadow-frame: 0 18px 56px rgb(38 53 45 / 22%);
+  --overlay-backdrop: rgb(38 53 45 / 46%);
+
   /* Typography */
   --font-fallback: system-ui, -apple-system, 'Segoe UI', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
-  --font-display: 'Hachi Maru Pop', var(--font-fallback);
+  --font-display: 'Balsamiq Sans', var(--font-fallback);
   --font-brand: 'Unbounded Variable', 'Unbounded', var(--font-fallback);
   --font-body: 'Nunito Variable', 'Nunito', var(--font-fallback);
   --font-hand: 'Caveat Variable', 'Caveat', var(--font-fallback);
 
-  --text-display-size: 36px;
-  --text-display-line: 40px;
-  --text-h1-size: 28px;
-  --text-h1-line: 34px;
+  --text-display-size: 34px;
+  --text-display-line: 38px;
+  --text-h1-size: 26px;
+  --text-h1-line: 32px;
   --text-h2-size: 20px;
   --text-h2-line: 26px;
   --text-body-size: 16px;

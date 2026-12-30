@@ -1,4 +1,4 @@
-import { syntheticReviewCriteria } from '../review/criteria';
+import { reviewCriteriaForQuest } from '../review/criteria';
 import type { ModelPricing, ReviewCostBreakdown } from '../review/image-cost';
 import {
   MAX_EVIDENCE_TEXT_LENGTH,
@@ -15,7 +15,7 @@ import {
   type ReviewRequest,
   type ReviewRequestEvidence,
 } from '../review/request';
-import type { QuestEngineState } from '../domain/engine';
+import type { AnyQuestEngineState } from '../domain/engine';
 import type { QuestContent } from '../domain/quest';
 import type { StoredPhoto } from '../storage/indexed-db';
 
@@ -166,7 +166,7 @@ function parseReviewCostBreakdown(value: unknown): ReviewCostBreakdown | undefin
   };
 }
 
-export function buildReviewSnapshotId(state: QuestEngineState | null): string | null {
+export function buildReviewSnapshotId(state: AnyQuestEngineState | null): string | null {
   if (!state) return null;
   if (state.routeStatus !== 'completed' && state.routeStatus !== 'stopped') return null;
 
@@ -222,7 +222,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 type CollectedReviewRecord = {
-  event: QuestEngineState['events'][number];
+  event: AnyQuestEngineState['events'][number];
   kind: string;
   unknown: boolean;
   text: string | undefined;
@@ -232,7 +232,7 @@ type CollectedReviewRecord = {
   photo: StoredPhoto | undefined;
 };
 
-function collectReviewRecords(state: QuestEngineState, photos: StoredPhoto[]): CollectedReviewRecord[] {
+function collectReviewRecords(state: AnyQuestEngineState, photos: StoredPhoto[]): CollectedReviewRecord[] {
   return state.events
     .filter((event) => event.type === 'evidence_recorded')
     .map((event) => {
@@ -271,22 +271,30 @@ function selectReviewPhotoIndexes(records: CollectedReviewRecord[]): Set<number>
   return selectedPhotoIndexes;
 }
 
+export type ReviewCompositionItem = {
+  kind: string;
+  stageId?: string;
+  text?: string;
+  photoName?: string;
+};
+
 export type ReviewComposition = {
   photoNames: string[];
   excludedPhotoNames: string[];
   evidenceCount: number;
+  items: ReviewCompositionItem[];
 };
 
 /**
  * Mirrors the outgoing payload selection so the consent screen can name the
- * exact photos and evidence count without sending anything.
+ * exact photos and evidence records without sending anything.
  */
 export function summarizeRealReviewComposition(
-  state: QuestEngineState,
+  state: AnyQuestEngineState,
   photos: StoredPhoto[],
 ): ReviewComposition {
   if (state.routeStatus !== 'completed' && state.routeStatus !== 'stopped') {
-    return { photoNames: [], excludedPhotoNames: [], evidenceCount: 0 };
+    return { photoNames: [], excludedPhotoNames: [], evidenceCount: 0, items: [] };
   }
   const records = collectReviewRecords(state, photos);
   const selectedPhotoIndexes = selectReviewPhotoIndexes(records);
@@ -301,7 +309,7 @@ export function summarizeRealReviewComposition(
     }
   });
 
-  let evidenceCount = 0;
+  const items: ReviewCompositionItem[] = [];
   let totalTextLength = 0;
   records.forEach((record, index) => {
     let text: string | undefined;
@@ -315,25 +323,31 @@ export function summarizeRealReviewComposition(
         }
       }
     }
-    if (!text && !selectedPhotoIndexes.has(index)) return;
-    if (evidenceCount >= MAX_REVIEW_EVIDENCE) return;
-    evidenceCount += 1;
+    const includedPhoto = selectedPhotoIndexes.has(index) && Boolean(record.photo && record.storedPhoto);
+    if (!text && !includedPhoto) return;
+    if (items.length >= MAX_REVIEW_EVIDENCE) return;
+    items.push({
+      kind: record.kind,
+      ...(record.stageId ? { stageId: record.stageId } : {}),
+      ...(text ? { text } : {}),
+      ...(includedPhoto ? { photoName: record.storedPhoto?.fileName } : {}),
+    });
   });
 
-  return { photoNames, excludedPhotoNames, evidenceCount };
+  return { photoNames, excludedPhotoNames, evidenceCount: items.length, items };
 }
 
 export async function buildRealReviewRequest(
-  state: QuestEngineState,
+  state: AnyQuestEngineState,
   photos: StoredPhoto[],
   quest: QuestContent,
 ): Promise<ReviewRequest> {
   const snapshotId = buildReviewSnapshotId(state);
   if (!snapshotId) {
-    throw new ReviewRequestBuildError('Ревью доступно только после завершения или остановки маршрута.');
+    throw new ReviewRequestBuildError('Разбор доступен после завершения или остановки маршрута.');
   }
   if (state.routeStatus !== 'completed' && state.routeStatus !== 'stopped') {
-    throw new ReviewRequestBuildError('Ревью доступно только после завершения или остановки маршрута.');
+    throw new ReviewRequestBuildError('Разбор доступен после завершения или остановки маршрута.');
   }
 
   const records = collectReviewRecords(state, photos);
@@ -390,17 +404,17 @@ export async function buildRealReviewRequest(
     questVersion: quest.version,
     snapshotId,
     routeStatus: state.routeStatus,
-    criteria: syntheticReviewCriteria,
+    criteria: reviewCriteriaForQuest(quest),
     evidence,
   };
 
   const parsed = reviewRequestSchema.safeParse(candidateRequest);
   if (!parsed.success) {
-    throw new ReviewRequestBuildError('Не удалось собрать запрос ревью: данные не прошли локальную проверку.');
+    throw new ReviewRequestBuildError('Не удалось собрать запрос разбора: данные не прошли локальную проверку.');
   }
   const contextValidation = validateReviewContext(toReviewContext(parsed.data));
   if (!contextValidation.success) {
-    throw new ReviewRequestBuildError('Не удалось подготовить контекст ревью: проверьте свидетельства.');
+    throw new ReviewRequestBuildError('Не удалось подготовить разбор: проверьте записи.');
   }
   return parsed.data;
 }
@@ -480,30 +494,30 @@ function parseSuccessBody(value: unknown): RealReviewResponse | null {
 export function humanReviewErrorMessage(code: string): string {
   const messages: Record<string, string> = {
     consent_required: 'Нужно явное согласие на отправку данных.',
-    invalid_request: 'Не удалось собрать корректный запрос ревью.',
-    invalid_context: 'Контекст критериев или свидетельств не прошёл проверку.',
+    invalid_request: 'Не удалось собрать корректный запрос разбора.',
+    invalid_context: 'Данные для разбора не прошли проверку.',
     invalid_photo: 'Фото не прошло проверку формата или размера.',
-    provider_not_configured: 'Серверный ИИ не настроен. Разбор сейчас недоступен.',
-    provider_timeout: 'Превышено время ожидания ответа GigaChat. Попробуйте ещё раз.',
-    provider_network_error: 'Нет сетевого доступа к GigaChat. Попробуйте ещё раз позже.',
-    provider_unauthorized: 'Провайдер отклонил авторизацию. Нужна проверка серверного ключа.',
-    provider_forbidden: 'Доступ к модели запрещён.',
-    provider_rate_limited: 'Превышен лимит запросов к GigaChat. Попробуйте позже.',
-    provider_bad_request: 'Провайдер отклонил параметры запроса.',
-    provider_not_found: 'Модель или ресурс у провайдера не найдены.',
-    provider_validation_error: 'Провайдер отклонил запрос при проверке параметров.',
-    provider_http_error: 'Провайдер вернул ошибку. Попробуйте ещё раз позже.',
-    provider_response_too_large: 'Ответ модели оказался слишком большим.',
-    provider_invalid_json: 'Провайдер вернул некорректный ответ.',
-    provider_invalid_completion: 'Ответ провайдера пришёл в неожиданном формате.',
-    provider_invalid_response_json: 'Модель вернула ответ не в формате JSON.',
-    provider_truncated_response: 'Ответ модели оборвался по лимиту длины.',
-    review_validation_failed: 'Ответ модели не прошёл проверку. Повторите попытку.',
-    internal_error: 'Внутренняя ошибка сервера ревью. Попробуйте ещё раз.',
-    network_error: 'Не удалось связаться с сервером ревью. Проверьте, что сервер запущен.',
+    provider_not_configured: 'Разбор сейчас недоступен. Попробуйте позже или посмотрите пример.',
+    provider_timeout: 'Разбор занял слишком много времени. Попробуйте ещё раз.',
+    provider_network_error: 'Нет связи с сервисом разбора. Попробуйте ещё раз позже.',
+    provider_unauthorized: 'Сервис разбора отклонил авторизацию. Нужна проверка серверного ключа.',
+    provider_forbidden: 'Доступ к сервису разбора запрещён.',
+    provider_rate_limited: 'Слишком много запросов к сервису разбора. Попробуйте позже.',
+    provider_bad_request: 'Сервис отклонил параметры запроса.',
+    provider_not_found: 'Сервис разбора недоступен.',
+    provider_validation_error: 'Сервис отклонил запрос при проверке параметров.',
+    provider_http_error: 'Сервис разбора вернул ошибку. Попробуйте ещё раз позже.',
+    provider_response_too_large: 'Ответ сервиса оказался слишком большим.',
+    provider_invalid_json: 'Сервис вернул некорректный ответ.',
+    provider_invalid_completion: 'Ответ сервиса пришёл в неожиданном формате.',
+    provider_invalid_response_json: 'Сервис вернул ответ не в формате JSON.',
+    provider_truncated_response: 'Ответ сервиса оборвался по лимиту длины.',
+    review_validation_failed: 'Ответ сервиса не прошёл проверку. Повторите попытку.',
+    internal_error: 'Внутренняя ошибка сервера разбора. Попробуйте ещё раз.',
+    network_error: 'Не удалось связаться с сервером разбора. Попробуйте позже или посмотрите пример.',
     invalid_response: 'Сервер вернул некорректный ответ. Повторите попытку.',
   };
-  return messages[code] ?? 'Не удалось получить ревью. Попробуйте ещё раз.';
+  return messages[code] ?? 'Не удалось получить разбор. Попробуйте ещё раз.';
 }
 
 export function normalizeRealReviewError(error: unknown, timedOut = false): RealReviewErrorInfo {
@@ -603,43 +617,73 @@ export async function requestRealReview(
   return parsed;
 }
 
-export function loadStoredRealReview(): StoredRealReview | null {
+function parseStoredRealReviewRecord(parsed: unknown): StoredRealReview | null {
+  if (!isRecord(parsed)) return null;
+  if (typeof parsed.snapshotId !== 'string' || !parsed.snapshotId.trim()) return null;
+  if (typeof parsed.questVersion !== 'string' || !parsed.questVersion.trim()) return null;
+  if (typeof parsed.savedAt !== 'string') return null;
+  const report = parseReviewReport(parsed.report);
+  const provenance = parseProvenance(parsed.provenance);
+  if (!report || !provenance) return null;
+  if (provenance.snapshotId !== parsed.snapshotId) return null;
+  return {
+    snapshotId: parsed.snapshotId,
+    questVersion: parsed.questVersion,
+    report,
+    provenance,
+    savedAt: parsed.savedAt,
+  };
+}
+
+export function loadStoredRealReviews(): Record<string, StoredRealReview> {
   try {
     const raw = window.localStorage.getItem(REAL_REVIEW_STORAGE_KEY);
-    if (!raw) return null;
+    if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return null;
-    if (typeof parsed.snapshotId !== 'string' || !parsed.snapshotId.trim()) return null;
-    if (typeof parsed.questVersion !== 'string' || !parsed.questVersion.trim()) return null;
-    if (typeof parsed.savedAt !== 'string') return null;
-    const report = parseReviewReport(parsed.report);
-    const provenance = parseProvenance(parsed.provenance);
-    if (!report || !provenance) return null;
-    if (provenance.snapshotId !== parsed.snapshotId) return null;
-    return {
-      snapshotId: parsed.snapshotId,
-      questVersion: parsed.questVersion,
-      report,
-      provenance,
-      savedAt: parsed.savedAt,
-    };
+    if (isRecord(parsed) && parsed.version === 2 && isRecord(parsed.reviews)) {
+      const result: Record<string, StoredRealReview> = {};
+      for (const value of Object.values(parsed.reviews)) {
+        const record = parseStoredRealReviewRecord(value);
+        if (record) result[record.snapshotId] = record;
+      }
+      return result;
+    }
+    const single = parseStoredRealReviewRecord(parsed);
+    return single ? { [single.snapshotId]: single } : {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+export function loadStoredRealReview(): StoredRealReview | null {
+  return Object.values(loadStoredRealReviews())[0] ?? null;
 }
 
 export function saveStoredRealReview(record: StoredRealReview): boolean {
   try {
-    window.localStorage.setItem(REAL_REVIEW_STORAGE_KEY, JSON.stringify(record));
+    const all = loadStoredRealReviews();
+    all[record.snapshotId] = record;
+    window.localStorage.setItem(REAL_REVIEW_STORAGE_KEY, JSON.stringify({ version: 2, reviews: all }));
     return true;
   } catch {
     return false;
   }
 }
 
-export function clearStoredRealReview(): void {
+export function clearStoredRealReview(snapshotId?: string): void {
   try {
-    window.localStorage.removeItem(REAL_REVIEW_STORAGE_KEY);
+    if (!snapshotId) {
+      window.localStorage.removeItem(REAL_REVIEW_STORAGE_KEY);
+      return;
+    }
+    const all = loadStoredRealReviews();
+    if (!(snapshotId in all)) return;
+    delete all[snapshotId];
+    if (Object.keys(all).length === 0) {
+      window.localStorage.removeItem(REAL_REVIEW_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(REAL_REVIEW_STORAGE_KEY, JSON.stringify({ version: 2, reviews: all }));
+    }
   } catch {
     // Ignore storage restrictions; the in-memory report is still not restored after reload.
   }
