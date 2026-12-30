@@ -46,7 +46,7 @@ PW_REUSE_EXISTING=1 npm run test:e2e   # 44/44 (dev-сервер и review:serve
 | UX-обход | 1 P0, 4 P1, 6 P2, 2 P3; исправления подтверждены e2e (`docs/ux/user-testing-2026-12-31.md`, `docs/ux/user-testing-2026-12-31-fixes.md`) |
 | Graphify | 3 интерактивных графа для ДЗ 06–08 (17/17/15 узлов), проверены в Chromium: клик, фильтры, поиск, без ошибок консоли |
 
-Полный журнал — [`docs/verification.md`](../../verification.md) (раздел 2026-12-31); модель угроз и остаточные риски оплаты — [`docs/security/paid-quests-2026-12-31.md`](../../security/paid-quests-2026-12-31.md).
+Полный журнал — [`docs/verification.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/verification.md) (раздел 2026-12-31); модель угроз и остаточные риски оплаты — [`docs/security/paid-quests-2026-12-31.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/security/paid-quests-2026-12-31.md).
 
 ## Честные ограничения
 
@@ -60,7 +60,7 @@ PW_REUSE_EXISTING=1 npm run test:e2e   # 44/44 (dev-сервер и review:serve
 
 - Репозиторий продукта: https://github.com/Konscig/spasi-druga (версия [`bc6cefc`](https://github.com/Konscig/spasi-druga/tree/bc6cefc))
 - Демо-сценарий: [`demo.md`](demo.md) · Кейс: [`case.md`](case.md) · PDF: [`case.pdf`](case.pdf), [`slides.pdf`](slides.pdf)
-- Доказательная база: [`docs/evidence-base.md`](../../evidence-base.md), [`docs/research/new-quests-2026-12-31.md`](../../research/new-quests-2026-12-31.md)
-- Дизайн v2: [`docs/design/v2/design-v2.md`](../../design/v2/design-v2.md)
+- Доказательная база: [`docs/evidence-base.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/evidence-base.md), [`docs/research/new-quests-2026-12-31.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/research/new-quests-2026-12-31.md)
+- Дизайн v2: [`docs/design/v2/design-v2.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/design/v2/design-v2.md)
 
 **Graphify (онлайн):** [открыть граф ДЗ 08](https://raw.githack.com/Konscig/spasi-druga/main/docs/homework/08/graphify.html). Это ручной предпросмотр структуры `graphify-out`, собранный `scripts/build-graphify-homework.mjs` из шаблона ДЗ 05; не запуск `/graphify`.
