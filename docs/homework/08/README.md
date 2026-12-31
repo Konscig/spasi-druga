@@ -13,6 +13,7 @@
 | [`canva-case.pdf`](canva-case.pdf) | Одностраничный кейс, экспорт из Canva: [открыть в Canva](https://www.canva.com/d/SlRlk388D33Lz5Q) |
 | [`screens/`](screens/) | 44 скриншота всех пользовательских путей (390×844, 320×640, 1440×1000, включая покупку, ошибки, подмену, риск-остановку, разбор, дневник) |
 | [`graphify.html`](graphify.html) · [`graph.json`](graph.json) | Интерактивный Graphify-предпросмотр ДЗ 08 (15 узлов, 18 связей; офлайн) |
+| [`live-gigachat/`](live-gigachat/) | Живой GigaChat smoke 31.12.2026 по всем трём квестам: JSON с provenance/критериями и скриншоты отчётов |
 
 Canva-папка проекта: [«Спаси друга — финальная работа»](https://www.canva.com/folder/FAHfPHPnZEM).
 
@@ -45,6 +46,7 @@ PW_REUSE_EXISTING=1 npm run test:e2e   # 44/44 (dev-сервер и review:serve
 | PDF-артефакты | `case.pdf` — 1 страница A4; `slides.pdf` — 9 страниц 16:9; `canva-case.pdf` — 1 страница; `canva-slides.pdf` — 9 страниц |
 | UX-обход | 1 P0, 4 P1, 6 P2, 2 P3; исправления подтверждены e2e (`docs/ux/user-testing-2026-12-31.md`, `docs/ux/user-testing-2026-12-31-fixes.md`) |
 | Graphify | 3 интерактивных графа для ДЗ 06–08 (17/17/15 узлов), проверены в Chromium: клик, фильтры, поиск, без ошибок консоли |
+| Живой GigaChat (31.12.2026) | Все три квеста через UI с реальным ключом и моделью `GigaChat/GigaChat-4-708B-A41` (0 ₽): лоток (3 фото) — success 12,7 с, C05 `needs_improvement`, C06 `supported` с квизом; «Шерсть» — success 12,5 с, W02–W06 `supported`, W01 `insufficient` без фото; «Улица» — первый ответ отклонён валидатором (явная ошибка в UI), повтор success 14,3 с. Детали — [`docs/live-gigachat`](https://github.com/Konscig/spasi-druga/tree/main/docs/live-gigachat) |
 
 Полный журнал — [`docs/verification.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/verification.md) (раздел 2026-12-31); модель угроз и остаточные риски оплаты — [`docs/security/paid-quests-2026-12-31.md`](https://github.com/Konscig/spasi-druga/blob/main/docs/security/paid-quests-2026-12-31.md).
 
@@ -52,7 +54,7 @@ PW_REUSE_EXISTING=1 npm run test:e2e   # 44/44 (dev-сервер и review:serve
 
 - Учебный прототип, не клинически валидированный инструмент и не замена ветеринару; новые квесты «Шерсть вокруг!» и «На улице» — учебные черновики с опубликованными источниками, требуют экспертной сверки.
 - Демо-платёж без реального платёжного провайдера; локальный профиль без серверной аутентификации; платный контент остаётся в клиентском бандле; в логах нет секретов, но для продакшена нужны менеджер секретов, rate limit и аудит.
-- Cloud.ru retention не проверялась; живая модель ошибается (C05/C04.2 в HW05); в этой итерации живой GigaChat не вызывался, e2e с моками.
+- Cloud.ru retention не проверялась; живая модель нестабильна (ошибки C05/C04.2 в HW05; на живом smoke 31.12.2026 один из трёх ответов «На улице» отклонён валидатором и прошёл только с повтора); автоматические e2e используют моки `/api/review`, живой smoke выполнялся отдельно (лоток с 3 фото; «Шерсть» и «Улица» без фото).
 - Реальные устройства, iOS Safari и VoiceOver не проверялись; 320/390/1440/195 px и 200% zoom проверены в Chromium/Playwright.
 - Новые квесты не проверялись независимым UX-тестировщиком повторно после исправлений (правки подтверждены e2e и ручными проверками).
 
